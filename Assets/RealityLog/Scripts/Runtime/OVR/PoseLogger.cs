@@ -22,6 +22,14 @@ namespace RealityLog.OVR
                 "unix_time", "ovr_timestamp", "mono_time_ns",
                 "pos_x", "pos_y", "pos_z",
                 "rot_x", "rot_y", "rot_z", "rot_w",
+                // The runtime's own state of this sample (1/0), read right after the pose on
+                // the same thread: OVRPlugin.GetNodePositionValid/Tracked and
+                // GetNodeOrientationValid/Tracked. Valid: a usable value; tracked: measured
+                // now, not held or inferred. The seal writes them as QuestPoseTrackingStatus
+                // beside each pose (sx packages/sx-contracts/.../pose_tracking.proto); a CSV
+                // without them recorded no state, which is never "valid".
+                "position_valid", "position_tracked",
+                "orientation_valid", "orientation_tracked",
             };
 
         [SerializeField] private OVRPlugin.Node node = OVRPlugin.Node.Head;
@@ -49,11 +57,22 @@ namespace RealityLog.OVR
         /// <summary>Rows written by the current writer, or by the last one after StopLogging.</summary>
         public long RowsWritten => writer?.RowsWritten ?? lastRowsWritten;
 
-        /// <summary>JSON object with the first/last logged OVR timestamps (seconds), or "{}" if no rows.</summary>
+        /// <summary>
+        /// How the poses were read: <c>immediate</c> is GetNodePoseStateImmediate, the pose at
+        /// its own sample time with no prediction to a display time; <c>raw</c> is
+        /// GetNodePoseStateRaw at the render step.
+        /// </summary>
+        public string PoseMode => mode == PoseStateMode.Immediate ? "immediate" : "raw";
+
+        /// <summary>
+        /// JSON object with the pose mode, where the tracking-state columns come from and the
+        /// first/last logged OVR timestamps (seconds), for stream_manifest.json.
+        /// </summary>
         public string StatsJson()
         {
-            if (firstTimestamp <= 0) return "{}";
-            return "{\"first_ovr_timestamp\":" + firstTimestamp.ToString("R", CultureInfo.InvariantCulture)
+            var read = "{\"pose_mode\":\"" + PoseMode + "\",\"tracking_state\":\"ovrp_node_flags\"";
+            if (firstTimestamp <= 0) return read + "}";
+            return read + ",\"first_ovr_timestamp\":" + firstTimestamp.ToString("R", CultureInfo.InvariantCulture)
                 + ",\"last_ovr_timestamp\":" + lastTimestamp.ToString("R", CultureInfo.InvariantCulture) + "}";
         }
 
@@ -149,6 +168,13 @@ namespace RealityLog.OVR
                     _ => OVRPlugin.PoseStatef.identity,
                 };
 
+            // The node's tracking state, read at once after the pose so it describes the same
+            // runtime sample (PoseStatef carries no flags).
+            var positionValid = OVRPlugin.GetNodePositionValid(node);
+            var positionTracked = OVRPlugin.GetNodePositionTracked(node);
+            var orientationValid = OVRPlugin.GetNodeOrientationValid(node);
+            var orientationTracked = OVRPlugin.GetNodeOrientationTracked(node);
+
             var timestamp = poseState.Time;
 
             if (timestamp <= latestTimestamp)
@@ -174,9 +200,13 @@ namespace RealityLog.OVR
             writer.EnqueueRow(
                 ConvertOvrSecToUnixTimeMs(timestamp), timestamp, MonotonicClock.Nanos(),
                 position.x, position.y, position.z,
-                orientation.x, orientation.y, orientation.z, orientation.w
+                orientation.x, orientation.y, orientation.z, orientation.w,
+                Flag(positionValid), Flag(positionTracked),
+                Flag(orientationValid), Flag(orientationTracked)
             );
         }
+
+        private static double Flag(bool value) => value ? 1 : 0;
 
         private long ConvertOvrSecToUnixTimeMs(double ovrTime)
         {
