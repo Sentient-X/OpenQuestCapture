@@ -55,9 +55,10 @@ namespace RealityLog.Rig
         /// <summary>
         /// Rig keys the app sets when the shipped rig list has them (a newer rig): the installed
         /// APK's content identity, which the rig reports as its recorder build, and the app's
-        /// version, which the rig's activity names as its Quest app.
+        /// version, which the rig's activity names as its Quest app, and the build's sources
+        /// (<c>quest_app_build</c>), which the seal keeps with every episode as its capture app.
         /// </summary>
-        public static readonly string[] OptionalAppSet = { "quest_apk_build_id", "quest_app_version" };
+        public static readonly string[] OptionalAppSet = { "quest_apk_build_id", "quest_app_version", "quest_app_build" };
 
         /// <summary>The <c>quest_app_version</c> value: the app's versionName and versionCode.</summary>
         public static JObject QuestAppVersion(string versionName, long versionCode) => new()
@@ -65,6 +66,41 @@ namespace RealityLog.Rig
             ["version_name"] = versionName,
             ["version_code"] = versionCode,
         };
+
+        /// <summary>
+        /// The <c>quest_app_build</c> value: the Android package, and the sources this APK was
+        /// built from as the build wrote them into Resources: <c>oqc_build.json</c> (the
+        /// OpenQuestCapture and QuestCameraLib commits; scripts/archive_release.sh --build writes
+        /// it, so a development build has none) and <c>sx_rig_build.json</c> (the libsx_rig.so
+        /// digest and its sx commit; scripts/copy_rig_artifacts.sh writes it beside the .so).
+        /// Only a well-formed fact is named: a commit is 40 lowercase hex digits, a digest 64, and
+        /// anything else (a missing or unreadable file, a malformed value) is left out, so the
+        /// rig seals it as unknown and never refuses the open over it.
+        /// </summary>
+        public static JObject QuestAppBuild(string? packageName, string? oqcBuildJson, string? sxRigBuildJson)
+        {
+            var build = new JObject();
+            if (!string.IsNullOrWhiteSpace(packageName) && packageName!.Length <= 255) build["package_name"] = packageName;
+            foreach (var (json, keys) in new[]
+            {
+                (oqcBuildJson, new[] { ("oqc_commit", 40), ("questcameralib_commit", 40) }),
+                (sxRigBuildJson, new[] { ("libsx_rig_so_sha256", 64), ("libsx_rig_sx_commit", 40) }),
+            })
+            {
+                JObject? facts = null;
+                try { facts = string.IsNullOrEmpty(json) ? null : JObject.Parse(json!); }
+                catch (JsonException) { }
+                if (facts == null) continue;
+                foreach (var (key, length) in keys)
+                {
+                    if (facts[key] is JValue { Type: JTokenType.String } value && IsHex((string)value!, length)) build[key] = (string)value!;
+                }
+            }
+            return build;
+        }
+
+        private static bool IsHex(string value, int length) =>
+            value.Length == length && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
         /// <summary>
         /// The rig's key set from <c>sx_rig_config_keys.json</c>: a JSON array of strings, or an
@@ -132,7 +168,7 @@ namespace RealityLog.Rig
         /// </summary>
         public static JObject Build(JObject podConfig, ISet<string> rigKeys, string stagingDir, string credentialsDir,
             string podConfigPath, string? embodimentAssetsDir, string? tailscaleIp, JToken? rig,
-            string? questApkBuildId = null, JObject? questAppVersion = null)
+            string? questApkBuildId = null, JObject? questAppVersion = null, JObject? questAppBuild = null)
         {
             var config = new JObject
             {
@@ -163,6 +199,10 @@ namespace RealityLog.Rig
             if (questAppVersion != null && rigKeys.Contains("quest_app_version"))
             {
                 config["quest_app_version"] = questAppVersion.DeepClone();
+            }
+            if (questAppBuild != null && rigKeys.Contains("quest_app_build"))
+            {
+                config["quest_app_build"] = questAppBuild.DeepClone();
             }
             var unknown = config.Properties().Select(p => p.Name).Where(k => !rigKeys.Contains(k)).ToArray();
             if (unknown.Length > 0)

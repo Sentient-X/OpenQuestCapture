@@ -154,6 +154,8 @@ namespace RealityLog.Rig
         private volatile string[] awaitingPermission = Array.Empty<string>();
         private string dataPath = "";
         private string appVersion = "";
+        // The build's sources for the rig's quest_app_build (RigOpenConfig.QuestAppBuild), read once.
+        private JObject questAppBuild = new();
         private float lastOpenAttempt = float.NegativeInfinity;
         private float lastPoll = float.NegativeInfinity;
         private readonly object episodeLock = new();
@@ -273,6 +275,8 @@ namespace RealityLog.Rig
             SxRig.CalledOnMainThread += ReportNativeCallOnMainThread;
             dataPath = Application.persistentDataPath;
             appVersion = Application.version;
+            questAppBuild = RigOpenConfig.QuestAppBuild(Application.identifier,
+                Resources.Load<TextAsset>("oqc_build")?.text, Resources.Load<TextAsset>("sx_rig_build")?.text);
             configPath = Path.Combine(Application.persistentDataPath, ConfigFileName);
             podConfigPath = Path.Combine(Application.persistentDataPath, PodConfigFileName);
             // The machine credential lives in app-private storage, never on shared storage.
@@ -1331,7 +1335,7 @@ namespace RealityLog.Rig
             var versionCode = System.Threading.Interlocked.Read(ref apkVersionCode);
             var questApp = versionCode >= 0 ? RigOpenConfig.QuestAppVersion(appVersion, versionCode) : null;
             return RigOpenConfig.Build(ReadPodConfig(), rigKeys ?? new HashSet<string>(), stagingPath, credentialsPath, podConfigPath,
-                meshes, tailscaleIp, rig, apkBuildId, questApp).ToString(Formatting.None);
+                meshes, tailscaleIp, rig, apkBuildId, questApp, questAppBuild).ToString(Formatting.None);
         }
 
         private string ReadPodConfigName()

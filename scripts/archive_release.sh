@@ -86,11 +86,17 @@ if [[ "$mode" == "--build" ]]; then
     # the archive's clean-tree check holds.
     keep="$(mktemp "$root/Builds/ProjectSettings.asset.XXXXXX")"
     cp "$root/ProjectSettings/ProjectSettings.asset" "$keep"
+    # The sources the APK is built from (the clean tree's HEAD and its QuestCameraLib gitlink),
+    # as Resources/oqc_build.json (gitignored), which the app sends as quest_app_build; removed
+    # after the build, so a development build names none rather than a stale commit.
+    oqc_build="$root/Assets/RealityLog/Resources/oqc_build.json"
+    printf '{"schema": "oqc.build/v1", "oqc_commit": "%s", "questcameralib_commit": "%s"}\n' \
+        "$(git -C "$root" rev-parse HEAD)" "$(git -C "$root" rev-parse HEAD:QuestCameraLib)" > "$oqc_build"
     status=0
     OQC_BUILD_APK_PATH="$out" "$editor" -batchmode -nographics -buildTarget Android \
         -projectPath "$root" -executeMethod QuestBuild.Build -quit -logFile "$log" || status=$?
     cp "$keep" "$root/ProjectSettings/ProjectSettings.asset"
-    rm -f "$keep"
+    rm -f "$keep" "$oqc_build" "$oqc_build.meta"
     if [[ "$status" -ne 0 ]]; then
         if [[ "$status" -eq 198 ]] || grep -q "No valid Unity Editor license found" "$log"; then
             echo "Unity refused its licence (exit $status). Sign in to Unity Hub on this machine (run" >&2
