@@ -40,6 +40,19 @@ static class PodScreenHarness
         var nothing = PodScreenBoard.Build("not json", null, false, new StreamLiveness(), T0);
         Expect(nothing.Blocker.Headline.Length > 0 && nothing.Devices.Count == 0, "unreadable status -> a blocker, no devices");
 
+        // The Factory unheard: a rig holding a collection the Factory confirmed this shift starts
+        // without it (libsx_rig held.rs) and says recording goes on, amber; one with nothing held
+        // is the red "not answering" (sx 2026-11-29, poor floor internet).
+        const string Unheard = "\"link\":{\"ok\":false,\"heard_seconds_ago\":90,\"error\":\"heartbeat: uplink HTTP failed\"}";
+        var offline = Screen(Pod + ",\"floor\":{\"collector\":{\"id\":\"usr_1\",\"name\":\"Asha\"},\"start\":{\"offline_ready\":true}},\"roles\":" + ReadyRoles
+            + ",\"factory\":{" + Unheard + ",\"ready\":true,\"blocking\":[]," + Task + "}");
+        Expect(offline.Blocker.Notice?.Code == "factory_unheard_local" && offline.Blocker.Tone == PodTone.Warning,
+            "Factory unheard, offline-ready -> recording goes on, amber: " + offline.Blocker.Notice?.Code);
+        var stranded = Screen(Pod + ",\"floor\":{\"collector\":{\"id\":\"usr_1\",\"name\":\"Asha\"},\"start\":{\"offline_ready\":false}},\"roles\":" + ReadyRoles
+            + ",\"factory\":{" + Unheard + ",\"ready\":true,\"blocking\":[]," + Task + "}");
+        Expect(stranded.Blocker.Notice?.Code == "factory_unheard" && stranded.Blocker.Tone == PodTone.Error,
+            "Factory unheard, nothing held -> not answering, red: " + stranded.Blocker.Notice?.Code);
+
         // Ready: every role ready, the paired phone's person collecting, a task, the link heard.
         var ready = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task
             + ",\"progress\":{\"target\":2,\"credited\":1,\"awaiting_review\":1},\"collection\":null}");
