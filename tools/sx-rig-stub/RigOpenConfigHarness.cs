@@ -7,6 +7,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RealityLog.Rig;
 
@@ -92,6 +93,28 @@ static class RigOpenConfigHarness
         withoutVersion.Remove("quest_app_version");
         Expect(RigOpenConfig.Build(pod, withoutVersion, "/s", "/c", "/p", null, null, null, null, version)["quest_app_version"] == null,
             "a rig whose list lacks quest_app_version never gets it");
+
+        // quest_app_build: the package and the build's sources, only the well-formed facts, only
+        // to a rig whose list has it.
+        string Hex(char c, int n) => new string(c, n);
+        var build = RigOpenConfig.QuestAppBuild("com.samusynth.OpenQuestCapture",
+            $"{{\"schema\":\"oqc.build/v1\",\"oqc_commit\":\"{Hex('a', 40)}\",\"questcameralib_commit\":\"{Hex('b', 40)}\"}}",
+            $"{{\"schema\":\"oqc.sx-rig-build/v1\",\"libsx_rig_so_sha256\":\"{Hex('c', 64)}\",\"libsx_rig_sx_commit\":null}}");
+        Expect((string?)build["package_name"] == "com.samusynth.OpenQuestCapture" && (string?)build["oqc_commit"] == Hex('a', 40)
+            && (string?)build["questcameralib_commit"] == Hex('b', 40) && (string?)build["libsx_rig_so_sha256"] == Hex('c', 64)
+            && build["libsx_rig_sx_commit"] == null && build["schema"] == null && build.Count == 4,
+            "quest_app_build names the package and each well-formed source, and nothing else: " + build.ToString(Formatting.None));
+        var devBuild = RigOpenConfig.QuestAppBuild("com.samusynth.OpenQuestCapture", null,
+            $"{{\"libsx_rig_so_sha256\":\"{Hex('C', 64)}\",\"libsx_rig_sx_commit\":\"abc\"}}");
+        Expect(devBuild.Count == 1 && RigOpenConfig.QuestAppBuild(null, "not json", "[]").Count == 0,
+            "a development build, an uppercase digest, a short commit and an unreadable file name nothing");
+        var withBuild = new System.Collections.Generic.HashSet<string>(rigKeys) { "quest_app_build" };
+        Expect(RigOpenConfig.Build(pod, withBuild, "/s", "/c", "/p", null, null, null, null, null, build)["quest_app_build"]?.ToString(Formatting.None)
+            == build.ToString(Formatting.None), "a rig that takes quest_app_build gets the build's sources");
+        var withoutBuild = new System.Collections.Generic.HashSet<string>(rigKeys);
+        withoutBuild.Remove("quest_app_build");
+        Expect(RigOpenConfig.Build(pod, withoutBuild, "/s", "/c", "/p", null, null, null, null, null, build)["quest_app_build"] == null,
+            "a rig whose list lacks quest_app_build never gets it");
 
         // Even a rig list that still named local_only (an older libsx_rig) is never sent it.
         var withLocal = new System.Collections.Generic.HashSet<string>(rigKeys) { "local_only" };

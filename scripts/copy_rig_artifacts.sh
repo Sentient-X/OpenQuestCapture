@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Copies the rig's three shipped artifacts into this project, together, so they always match:
+# Copies the rig's three shipped artifacts into this project, together, so they always match, and
+# names the library's build beside them:
 #   libsx_rig.so              -> Assets/Plugins/Android/libs/arm64-v8a/libsx_rig.so
 #   sx_rig_config_keys.json   -> Assets/RealityLog/Resources/sx_rig_config_keys.json
 #   sx_operator_notices.json  -> Assets/RealityLog/Resources/sx_operator_notices.json
+#   sx_rig_build.json         -> Assets/RealityLog/Resources/sx_rig_build.json (written: the .so's
+#                                sha256 and the sx commit SX_QUEST_RIG is at, null when that checkout
+#                                has tracked changes; the app sends it as quest_app_build and the
+#                                seal keeps it with every episode as /sxd/capture_app)
 # The notices file is the operator's words keyed by the codes libsx_rig names (OperatorNotices.cs);
 # the phone's catalogue equals it, so both screens say the same.
 # The keys file is libsx_rig's own open-config key list (generated from rig.rs KNOWN); the app
@@ -22,5 +27,17 @@ notices="$rig/include/sx_operator_notices.json"
 cp "$so" "$root/Assets/Plugins/Android/libs/arm64-v8a/libsx_rig.so"
 cp "$keys" "$root/Assets/RealityLog/Resources/sx_rig_config_keys.json"
 cp "$notices" "$root/Assets/RealityLog/Resources/sx_operator_notices.json"
+so_sha="$(sha256sum "$root/Assets/Plugins/Android/libs/arm64-v8a/libsx_rig.so" | cut -d' ' -f1)"
+sx_commit="$(git -C "$rig" rev-parse HEAD)"
+if [[ -n "$(git -C "$rig" status --porcelain --untracked-files=no)" ]]; then
+    echo "the sx checkout has tracked changes: sx_rig_build.json names no sx commit" >&2
+    sx_commit_json=null
+else
+    sx_commit_json="\"$sx_commit\""
+fi
+cat > "$root/Assets/RealityLog/Resources/sx_rig_build.json" <<JSON
+{"schema": "oqc.sx-rig-build/v1", "libsx_rig_so_sha256": "$so_sha", "libsx_rig_sx_commit": $sx_commit_json}
+JSON
 sha256sum "$root/Assets/Plugins/Android/libs/arm64-v8a/libsx_rig.so" "$root/Assets/RealityLog/Resources/sx_rig_config_keys.json" \
     "$root/Assets/RealityLog/Resources/sx_operator_notices.json"
+cat "$root/Assets/RealityLog/Resources/sx_rig_build.json"
