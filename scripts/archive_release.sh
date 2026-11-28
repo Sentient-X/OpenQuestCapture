@@ -24,7 +24,7 @@
 # log said so, 2026-11-22), and the archived release keeps that log as unity-build.log beside build.json.
 #   RELEASES      archive root (default ~/p3/quest-apk-releases)
 #   UNITY_EDITOR  the editor binary (default ~/p3/Unity/Hub/Editor/<ProjectVersion>/Editor/Unity)
-#   SX_QUEST_RIG  --build: an sx checkout's packages/sx-pod-runtime (its packages/sx-embodiments at its pin)
+#   SX_QUEST_RIG  --build: an sx checkout's packages/sx-rig-runtime (its packages/sx-embodiments at its pin)
 #   OFFLINE=1     --build: pass --offline to cargo
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,7 +54,7 @@ python3 "$root/scripts/check_jni_abi.py" "$root/Assets/Plugins/Android/questcame
 
 if [[ "$mode" == "--build" ]]; then
     require_clean
-    rig="${SX_QUEST_RIG:?set SX_QUEST_RIG to packages/sx-pod-runtime in an sx checkout}"
+    rig="${SX_QUEST_RIG:?set SX_QUEST_RIG to packages/sx-rig-runtime in an sx checkout}"
     sx="$(git -C "$rig" rev-parse --show-toplevel)"
     # An sx-embodiments checkout off its pin ("+": the main checkout after a pull that moved it)
     # generates meshes the seal does not hold, and the build would ship them. "-" with files is
@@ -90,6 +90,7 @@ if [[ "$mode" == "--build" ]]; then
     # as Resources/oqc_build.json (gitignored), which the app sends as quest_app_build; removed
     # after the build, so a development build names none rather than a stale commit.
     oqc_build="$root/Assets/RealityLog/Resources/oqc_build.json"
+    trap 'rm -f "$oqc_build" "$oqc_build.meta"' EXIT  # also when Unity is killed
     printf '{"schema": "oqc.build/v1", "oqc_commit": "%s", "questcameralib_commit": "%s"}\n' \
         "$(git -C "$root" rev-parse HEAD)" "$(git -C "$root" rev-parse HEAD:QuestCameraLib)" > "$oqc_build"
     status=0
