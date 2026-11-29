@@ -53,6 +53,15 @@ static class PodScreenHarness
         Expect(stranded.Blocker.Notice?.Code == "factory_unheard" && stranded.Blocker.Tone == PodTone.Error,
             "Factory unheard, nothing held -> not answering, red: " + stranded.Blocker.Notice?.Code);
 
+        // The shift's first take waits on the Factory: "Confirming ...", amber, even while the link
+        // looks down, and the phone sees the same blocker (sx 2026-11-29: the Quest on the chest).
+        const string Waiting = "\"confirming\":{\"code\":\"factory_confirming\",\"who\":\"collector\",\"args\":{}}";
+        var confirming = Screen(Pod + ",\"floor\":{\"collector\":{\"id\":\"usr_1\",\"name\":\"Asha\"},\"start\":{\"offline_ready\":false," + Waiting + "}},\"roles\":" + ReadyRoles
+            + ",\"factory\":{" + Unheard + ",\"ready\":true,\"blocking\":[]," + Task + "}");
+        Expect(confirming.Blocker.Notice?.Code == "factory_confirming" && confirming.Blocker.Tone == PodTone.Warning
+            && confirming.Blocker.Headline == "Confirming this shift's table with the Factory",
+            "a start waiting on the Factory -> confirming, amber: " + confirming.Blocker.Headline);
+
         // Ready: every role ready, the paired phone's person collecting, a task, the link heard.
         var ready = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task
             + ",\"progress\":{\"target\":2,\"credited\":1,\"awaiting_review\":1},\"collection\":null}");

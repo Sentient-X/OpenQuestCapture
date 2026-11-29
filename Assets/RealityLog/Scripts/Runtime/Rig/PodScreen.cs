@@ -731,6 +731,10 @@ namespace RealityLog.Rig
             if (Bool(status, "open") != true && status?["openError"] is JObject) return PodBlocker.Of("rig_open_failed", PodTone.Error);
             // A headset not set up records nothing (there is no Local only mode): set it up first.
             if (Bool(status, "enrolled") != true) return PodBlocker.Of("not_enrolled", PodTone.Warning);
+            // A start waiting on the Factory for its collection (the shift's first take): wait, it
+            // records by itself once answered (libsx_rig floor.start.confirming). Shown here and,
+            // through the blocker, on the paired phone: the Quest may be on the chest (sx 2026-11-29).
+            if (Confirming(status) is { } confirming) return PodBlocker.Of(confirming, PodTone.Warning);
             var factory = Lifted(status, "factory") as JObject;
             if (factory?["link"] is JObject link && Bool(link, "ok") != true && Str(link["error"]).Length > 0)
             {
@@ -1242,6 +1246,9 @@ namespace RealityLog.Rig
             status?[key] is JToken lifted && lifted.Type != JTokenType.Null ? lifted : Native(status)?[key];
 
         /// <summary>The next start records without the Factory (<c>floor.start.offline_ready</c>).</summary>
+        public static OperatorNotice? Confirming(JObject? status) =>
+            Lifted(status, "floor") is JObject floor && floor["start"] is JObject start ? OperatorNotice.FromJson(start["confirming"]) : null;
+
         public static bool OfflineReady(JObject? status) =>
             Lifted(status, "floor") is JObject floor && floor["start"] is JObject start && Bool(start, "offline_ready") == true;
 

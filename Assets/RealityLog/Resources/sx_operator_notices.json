@@ -412,6 +412,30 @@
         "action": "एक मिनट बाद फिर से Start दबाएँ। तीन बार न चले तो टेक्नीशियन को बुलाएँ।"
       }
     },
+    "factory_confirming": {
+      "support_code": 3132,
+      "who": "collector",
+      "headline": "Confirming this shift's table with the Factory",
+      "still_fine": "Nothing is lost. Recording starts by itself once it answers.",
+      "action": "Wait a few seconds. Keep the headset on Wi-Fi.",
+      "hi": {
+        "headline": "फ़ैक्टरी से इस शिफ़्ट की टेबल पक्की हो रही है",
+        "still_fine": "कुछ नहीं खोया। जवाब आते ही रिकॉर्डिंग अपने आप शुरू होगी।",
+        "action": "कुछ सेकंड रुकें। हेडसेट को Wi-Fi पर रखें।"
+      }
+    },
+    "rig_cannot_start": {
+      "support_code": 3136,
+      "who": "technician",
+      "headline": "This rig cannot start: the Factory has not answered for 2 minutes. Nothing was recorded.",
+      "still_fine": "Your earlier episodes are safe. A technician has been told.",
+      "action": "Wait for the technician, or press Start again once the Wi-Fi is back.",
+      "hi": {
+        "headline": "यह रिग शुरू नहीं हो सकता: फ़ैक्टरी ने 2 मिनट से जवाब नहीं दिया। कुछ रिकॉर्ड नहीं हुआ।",
+        "still_fine": "आपके पहले के एपिसोड सुरक्षित हैं। टेक्नीशियन को बता दिया गया है।",
+        "action": "टेक्नीशियन का इंतज़ार करें, या Wi-Fi लौटने पर फिर से Start दबाएँ।"
+      }
+    },
     "factory_unheard_local": {
       "support_code": 3151,
       "who": "collector",
