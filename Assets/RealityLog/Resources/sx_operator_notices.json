@@ -3,7 +3,7 @@
   "app_name": "OpenQuestCapture",
   "owners": {
     "collector": "Collector",
-    "floor_manager": "Floor manager",
+    "floor_manager": "Shift technician",
     "technician": "Technician"
   },
   "stages": {
@@ -250,21 +250,21 @@
       "who": "floor_manager",
       "headline": "No task is assigned to this rig",
       "still_fine": "Your earlier episodes are safe.",
-      "action": "The floor manager assigns a task to this rig in the Console."
+      "action": "The task technician puts a task on this rig's table."
     },
     "no_episodes": {
       "support_code": 3135,
       "who": "floor_manager",
       "headline": "No episodes left in this task",
       "still_fine": "Everything recorded so far counts.",
-      "action": "The floor manager adds episodes or assigns a new task in the Console."
+      "action": "The task technician adds episodes in the Console or puts a new task on this rig's table."
     },
     "build_not_accepted": {
       "support_code": 3137,
       "who": "floor_manager",
       "headline": "App version not approved",
       "still_fine": "The rig is fine.",
-      "action": "The floor manager approves the trial in the Console, or a technician installs an approved version."
+      "action": "The shift technician approves the trial in the Console, or installs an approved version."
     },
     "rig_registration_changed": {
       "support_code": 3138,
@@ -358,14 +358,26 @@
       "who": "floor_manager",
       "headline": "This rig's task is not ready to record",
       "still_fine": "Your earlier episodes are safe.",
-      "action": "The floor manager checks the task's setup in the Console."
+      "action": "The task technician checks the task's setup."
     },
     "readiness_operator": {
       "support_code": 3130,
       "who": "collector",
       "headline": "Check in first",
       "still_fine": "Your earlier episodes are safe.",
-      "action": "Pair your phone with this rig, or ask a floor lead to check you in here."
+      "action": "Pair your phone with this rig, or ask a shift technician to check you in here."
+    },
+    "scan_table": {
+      "support_code": 3131,
+      "who": "collector",
+      "headline": "Scan your table first",
+      "still_fine": "Your earlier episodes are safe.",
+      "action": "On your phone: My rig, Scan your table",
+      "hi": {
+        "headline": "पहले अपनी टेबल स्कैन करें",
+        "still_fine": "आपके पहले के एपिसोड सुरक्षित हैं।",
+        "action": "अपने फ़ोन पर: मेरा रिग, अपनी टेबल स्कैन करें"
+      }
     },
     "readiness_other": {
       "support_code": 3147,
@@ -391,16 +403,26 @@
     "factory_unanswered": {
       "support_code": 3150,
       "who": "collector",
-      "headline": "The Factory did not answer. Nothing was recorded.",
-      "still_fine": "Your earlier episodes are safe.",
-      "action": "Check the headset's Wi-Fi, then start again."
+      "headline": "The Factory did not answer, and this shift's table is not confirmed yet. Nothing was recorded.",
+      "still_fine": "Your earlier episodes are safe. Once one start is confirmed, the rest of the shift starts without the Factory.",
+      "action": "Press Start again in a minute. If it fails three times, call a technician.",
+      "hi": {
+        "headline": "फ़ैक्टरी ने जवाब नहीं दिया, और इस शिफ़्ट की टेबल अभी पक्की नहीं हुई। कुछ रिकॉर्ड नहीं हुआ।",
+        "still_fine": "आपके पिछले एपिसोड सुरक्षित हैं। एक बार स्टार्ट पक्का हो जाए, तो बाकी शिफ़्ट फ़ैक्टरी के बिना शुरू होगी।",
+        "action": "एक मिनट बाद फिर से Start दबाएँ। तीन बार न चले तो टेक्नीशियन को बुलाएँ।"
+      }
     },
     "factory_unheard_local": {
       "support_code": 3151,
       "who": "collector",
       "headline": "The Factory is not answering. Recording continues on the headset.",
-      "still_fine": "Episodes are kept and sent when it reconnects.",
-      "action": "Check the headset's Wi-Fi."
+      "still_fine": "This rig's table and task were confirmed this shift. Takes are kept and sent when it reconnects.",
+      "action": "Keep working.",
+      "hi": {
+        "headline": "फ़ैक्टरी जवाब नहीं दे रही। रिकॉर्डिंग हेडसेट पर जारी है।",
+        "still_fine": "इस रिग की टेबल और टास्क इस शिफ़्ट में पक्के हो चुके हैं। टेक सुरक्षित हैं और जुड़ते ही भेज दिए जाएँगे।",
+        "action": "काम जारी रखें।"
+      }
     },
     "factory_unheard": {
       "support_code": 3152,
@@ -414,7 +436,7 @@
       "who": "floor_manager",
       "headline": "A collection cannot finish yet",
       "still_fine": "You can keep recording.",
-      "action": "The floor manager checks it in the Console."
+      "action": "The shift technician checks it in the Console."
     },
     "controller_not_tracked": {
       "support_code": 3171,
@@ -470,7 +492,7 @@
       "who": "floor_manager",
       "headline": "{held} episodes are held by attempts awaiting review",
       "still_fine": "They count once reviewed.",
-      "action": "The floor manager reviews them in the Console."
+      "action": "The shift technician reviews them in the Console."
     },
     "seal_body_tracking_gap": {
       "support_code": 3193,
@@ -561,14 +583,14 @@
       "who": "collector",
       "headline": "The headset lost {points}% in {minutes} min while plugged in",
       "still_fine": "You can keep recording for now.",
-      "action": "Check the charger and its cable: pushed fully in at the wall and at the rig, and the rig's own wall charger, not a phone charger or a laptop port. If it keeps falling, tell the floor manager to swap the charger or the cable."
+      "action": "Check the charger and its cable: pushed fully in at the wall and at the rig, and the rig's own wall charger, not a phone charger or a laptop port. If it keeps falling, tell the shift technician to swap the charger or the cable."
     },
     "headset_hot": {
       "support_code": 3157,
       "who": "collector",
       "headline": "The headset is hot",
       "still_fine": "Your episodes are kept; sealing waits until it cools.",
-      "action": "Between takes, set it down in the shade with its vents uncovered, away from a window, a lamp or a warm charger. If it stays hot, tell the floor manager."
+      "action": "Between takes, set it down in the shade with its vents uncovered, away from a window, a lamp or a warm charger. If it stays hot, tell the shift technician."
     },
     "unknown": {
       "support_code": 3199,

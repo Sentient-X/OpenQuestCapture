@@ -20,7 +20,8 @@
     "quest_apk_build_id",
     "headset_apk_build_id",
     "headset_source",
-    "quest_app_version"
+    "quest_app_version",
+    "quest_app_build"
   ],
   "rig": {
     "bundle_schema_version": "sx.yubi-rig-bundle/v1",
