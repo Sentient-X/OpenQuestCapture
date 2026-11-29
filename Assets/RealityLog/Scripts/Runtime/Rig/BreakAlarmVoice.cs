@@ -9,7 +9,8 @@ namespace RealityLog.Rig
     /// or "Start now." when the name carries none (owner, 2026-11-25: a beep says nothing; the room
     /// should hear which pod is idle and what to do). The phrases ship recorded in
     /// <c>Resources/sx_break_alarm_voice.bytes</c> (tools/break-alarm-voice/build_voice.py: the Quest
-    /// has no speech engine of its own to ask). Pure, no UnityEngine
+    /// has no speech engine of its own to ask). <see cref="Loudest"/> drives a phrase as loud as its
+    /// samples can carry (owner, 2026-11-29: the room could not hear it). Pure, no UnityEngine
     /// (tools/sx-rig-stub/BreakAlarmHarness.cs).
     /// </summary>
     public static class BreakAlarmVoice
@@ -91,6 +92,52 @@ namespace RealityLog.Rig
             for (var i = 0; i < samples.Length; i++, at += 2)
                 samples[i] = (short)(file[at] | (file[at + 1] << 8)) / 32768f;
             return new Phrase(samples, (int)rate, wanted == 0 ? (int?)null : wanted);
+        }
+
+        /// <summary>
+        /// The level <see cref="Loudest"/> drives a phrase to (root mean square, full scale = 1): 6 dB
+        /// under a full-scale square wave. The recorded phrases sit near 0.2, so this is about 8 dB up.
+        /// </summary>
+        public const double LoudestRms = 0.5;
+
+        /// <summary>The most a phrase is driven; a recording too faint to reach the level stops here.</summary>
+        private const double MostDrive = 64.0;
+
+        /// <summary>
+        /// <paramref name="samples"/> as loud as they can be said (owner, 2026-11-29: at the recorded
+        /// level the room could not hear "start now"; speech peaks at full scale while most of it sits
+        /// far below, which is why it was so much quieter than the old siren). Each sample goes through
+        /// one soft limiter, tanh(drive x sample), with the drive chosen so the whole phrase reaches
+        /// <see cref="LoudestRms"/>: the quiet parts come up, the peaks flatten against full scale, the
+        /// words stay clear (a megaphone's sound). Every pod's phrase ends at the same level. Never
+        /// leaves -1..1; a sound already at the level or above is returned as recorded. A new array.
+        /// </summary>
+        public static float[] Loudest(float[] samples)
+        {
+            var driven = (float[])samples.Clone();
+            if (driven.Length == 0 || Level(samples, 1.0, limited: false) >= LoudestRms) return driven;
+            if (Level(samples, MostDrive, limited: true) <= 0) return driven;
+            double low = 1.0, high = MostDrive;
+            for (var step = 0; step < 40; step++)
+            {
+                var middle = 0.5 * (low + high);
+                if (Level(samples, middle, limited: true) < LoudestRms) low = middle;
+                else high = middle;
+            }
+            for (var i = 0; i < driven.Length; i++) driven[i] = (float)Math.Tanh(high * samples[i]);
+            return driven;
+        }
+
+        /// <summary>The root mean square of the samples times <paramref name="drive"/>, through the limiter or not.</summary>
+        private static double Level(float[] samples, double drive, bool limited)
+        {
+            double sum = 0;
+            foreach (var sample in samples)
+            {
+                var x = limited ? Math.Tanh(drive * sample) : drive * sample;
+                sum += x * x;
+            }
+            return Math.Sqrt(sum / samples.Length);
         }
 
         /// <summary>Where the row for <paramref name="pod"/> starts in the file; -1 when there is none.</summary>
