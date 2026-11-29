@@ -278,7 +278,7 @@ static class CompanionHarness
             == "The right wrist camera is not plugged in: Plug it into the hub, then press Check.", "a refused start in its notice's words");
         Expect(PodControlWords.HttpWords(409, "{\"error\":\"not_recording\"}", false) == "The stop was refused (code not_recording)", "a refused stop names its code");
         Expect(PodControlWords.HttpWords(503, "{\"error\":\"rig_not_ready\",\"reason\":\"rig_start_failed\",\"message\":\"sx_rig_start_armed failed: Device {\\\"code\\\":\\\"device\\\",\\\"detail\\\":\\\"start_session: {\\\\\\\"code\\\\\\\":\\\\\\\"http_409\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"no assigned episodes remain available; unfinished attempts reserve demand\\\\\\\"}\\\"}\"}", true)
-            == "No episodes left in this task: The floor manager adds episodes or assigns a new task in the Console.", "a Factory 409 reaches the phone in plain words");
+            == "No episodes left in this task: The task technician adds episodes in the Console or puts a new task on this rig's table.", "a Factory 409 reaches the phone in plain words");
         Expect(PodControlWords.HttpWords(503, "{\"error\":\"rig_not_ready\",\"reason\":\"rig_start_failed\",\"message\":\"start_session: http_422 required readiness checks are not passing\"}", true)
             == "A Factory check is failing: Call a technician. The Console names the check.", "a Factory 422 reaches the phone in plain words");
         Expect(PodControlWords.HttpWords(500, "not json", false) == "The stop was refused (code http_500)", "an unreadable refusal names the status");
