@@ -96,7 +96,7 @@ static class OperatorNoticesHarness
         // Start blocks, each with its owner.
         var held = Screen(Pod + "," + Attributed + ",\"factory\":{\"link\":{\"ok\":true,\"heard_seconds_ago\":3},\"ready\":true,\"blocking\":[],\"task\":{\"name\":\"t\"},"
             + "\"start_refusal\":{\"reason\":\"no_episodes\",\"held\":4,\"notice\":{\"code\":\"no_episodes\",\"who\":\"floor_manager\",\"args\":{}}}}");
-        Expect(held.StartBlocked && held.Blocker.Headline == "No episodes left in this task" && held.Blocker.Who == "Floor manager",
+        Expect(held.StartBlocked && held.Blocker.Headline == "No episodes left in this task" && held.Blocker.Who == "Shift technician",
             "no episodes, held by review, reads as over (E3135): " + held.Blocker.Headline);
         var build = Screen(Pod + "," + Attributed + ",\"factory\":{\"link\":{\"ok\":true},\"ready\":false,\"blocking\":[{\"id\":\"recorder_build\",\"state\":\"fail\",\"category\":\"build\"}],\"task\":{\"name\":\"t\"},"
             + "\"start_refusal\":{\"reason\":\"readiness\",\"notice\":{\"code\":\"build_not_accepted\",\"args\":{}}}}");

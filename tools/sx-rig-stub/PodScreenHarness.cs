@@ -98,7 +98,7 @@ static class PodScreenHarness
             + "{\"collection\":\"cs_1\",\"reason\":\"the Factory refused its verdict on episode 1 (no confirmed recorder stop); sent again once the collection changes\"},"
             + "{\"collection\":null,\"reason\":\"a7: its record cannot be read\"}]}");
         Expect(stuck.Blocker.Tone == PodTone.Warning && stuck.Blocker.Headline == "A collection cannot finish yet"
-            && stuck.Blocker.Who == "Floor manager" && !stuck.Blocker.Headline.Contains("verdict") && !stuck.StartBlocked, "unfinished, in words, the reason kept for the log: " + stuck.Blocker.Headline);
+            && stuck.Blocker.Who == "Shift technician" && !stuck.Blocker.Headline.Contains("verdict") && !stuck.StartBlocked, "unfinished, in words, the reason kept for the log: " + stuck.Blocker.Headline);
         Expect(stuck.Next.StartsWith("a collection to finish") && !stuck.Next.Contains("a7"), "unfinished next: " + stuck.Next);
         var none = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task + ",\"unfinished\":[]}");
         Expect(none.Blocker.Headline == "Ready to record", "nothing unfinished: ready: " + none.Blocker.Headline);
@@ -106,8 +106,8 @@ static class PodScreenHarness
         // Start only when the Factory would take it (factory.start_refusal, from quest-rig).
         var full = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[],\"admissible\":0," + Task
             + ",\"start_refusal\":{\"reason\":\"no_episodes\",\"checks\":[]}}");
-        Expect(full.StartBlocked && full.Blocker.Headline == "No episodes left in this task" && full.Blocker.Who == "Floor manager"
-            && full.Blocker.Action == "The floor manager adds episodes or assigns a new task in the Console.", "no episodes left: Start blocked: " + full.Blocker.Headline);
+        Expect(full.StartBlocked && full.Blocker.Headline == "No episodes left in this task" && full.Blocker.Who == "Shift technician"
+            && full.Blocker.Action == "The task technician adds episodes in the Console or puts a new task on this rig's table.", "no episodes left: Start blocked: " + full.Blocker.Headline);
         var clock = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":false,\"blocking\":["
             + "{\"id\":\"rig_check\",\"state\":\"fail\",\"category\":\"hardware\",\"summary\":\"rig check is stale\"},"
             + "{\"id\":\"clock\",\"state\":\"fail\",\"category\":\"clock\",\"summary\":\"clock is not synchronized\",\"remediation\":\"Enable network time\"}]," + Task
@@ -139,7 +139,7 @@ static class PodScreenHarness
 
         // No task.
         var noTask = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":false,\"blocking\":[{\"id\":\"task_contract\",\"state\":\"fail\",\"summary\":\"no task\"}],\"task\":null,\"progress\":null,\"collection\":null}");
-        Expect(noTask.Blocker.Headline == "No task is assigned to this rig" && noTask.Blocker.Who == "Floor manager", "no task -> the floor manager assigns one");
+        Expect(noTask.Blocker.Headline == "No task is assigned to this rig" && noTask.Blocker.Who == "Shift technician", "no task -> a technician puts one on the table");
         Expect(noTask.Task == "none assigned" && noTask.Next == "a task assigned to this pod in the Console", "no task: collection says so");
 
         // Any build records (2026-11-22); a failing recorder_build check carries the Factory's own remediation, never a build approval.
