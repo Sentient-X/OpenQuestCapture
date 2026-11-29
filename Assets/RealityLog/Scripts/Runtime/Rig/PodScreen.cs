@@ -734,8 +734,12 @@ namespace RealityLog.Rig
             var factory = Lifted(status, "factory") as JObject;
             if (factory?["link"] is JObject link && Bool(link, "ok") != true && Str(link["error"]).Length > 0)
             {
-                // Recording goes on on the headset; idle, a start may not open a collection.
-                return recording ? PodBlocker.Of("factory_unheard_local", PodTone.Warning) : PodBlocker.Of("factory_unheard", PodTone.Error);
+                // Recording goes on on the headset; idle, a start records without the Factory when
+                // the rig holds a collection the Factory confirmed this shift (libsx_rig held.rs,
+                // floor.start.offline_ready, sx 2026-11-29), else a start may not open one.
+                return recording || OfflineReady(status)
+                    ? PodBlocker.Of("factory_unheard_local", PodTone.Warning)
+                    : PodBlocker.Of("factory_unheard", PodTone.Error);
             }
             if (status?["usb"] is JObject usb && usb["awaitingPermission"] is JArray waiting && waiting.Count > 0)
             {
@@ -1236,6 +1240,10 @@ namespace RealityLog.Rig
         /// <summary>A key RigCoordinator lifts from the native status (kept while the rig is busy), else the native status's own.</summary>
         private static JToken? Lifted(JObject? status, string key) =>
             status?[key] is JToken lifted && lifted.Type != JTokenType.Null ? lifted : Native(status)?[key];
+
+        /// <summary>The next start records without the Factory (<c>floor.start.offline_ready</c>).</summary>
+        public static bool OfflineReady(JObject? status) =>
+            Lifted(status, "floor") is JObject floor && floor["start"] is JObject start && Bool(start, "offline_ready") == true;
 
         public static bool Recording(JObject? status) =>
             Bool(status, "episodeActive") == true || Str(Native(status)?["state"]) == "recording";
