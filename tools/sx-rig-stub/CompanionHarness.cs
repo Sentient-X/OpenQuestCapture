@@ -102,7 +102,7 @@ static class CompanionHarness
             + Role("left_hand_encoder", true, "1-1.3", "ready") + "," + Role("right_hand_encoder", true, "1-1.4", "ready") + "]";
         var full = Map(Pod + "," + Attributed + ",\"roles\":" + allReady + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task
             + ",\"start_refusal\":{\"reason\":\"no_episodes\",\"checks\":[]}}");
-        Expect(full.Blocked == true && full.Block is { } nb && nb.headline == "No episodes left in this task"
+        Expect(full.Blocked == true && full.Block is { } nb && nb.headline == "Nothing left to record in this task"
             && full.BlockNotice?.Code == "no_episodes" && full.BlockWords?.Who == "floor_manager", "no episodes: start_blocked with its reason " + full.Block);
         Expect(status.Devices[0] == ("left_hand_camera", "left", "1-1.1", PodDeviceState.Ready, "port 1-1.1", ""), "left camera ready on its port: " + status.Devices[0]);
         Expect(status.Devices[1].role == "right_hand_camera" && status.Devices[1].side == "right" && status.Devices[1].state == PodDeviceState.Missing
@@ -110,7 +110,7 @@ static class CompanionHarness
         Expect(status.Devices[3].state == PodDeviceState.Starting, "an attached, unchecked encoder is starting: " + status.Devices[3].state);
         Expect(status.Coll == ("fold towel", 1, 2, 1, "a review verdict on the recorded episode", true, 3), "collection numbers: " + status.Coll);
         Expect(status.Episodes.Count == 2 && status.Episodes[0].id == "ep-2" && status.Episodes[0].stage == HeadsetStatusMap.StageFailed
-            && status.Episodes[0].reason == "Failed: Last episode stopped: the right wrist camera came unplugged"
+            && status.Episodes[0].reason == "Failed: Last recording stopped: the right wrist camera came unplugged"
             && status.Episodes[0].fix == "Plug it back in firmly at the hub, then press Check."
             && status.EpisodeNotices.Count == 1 && status.EpisodeNotices[0].Code == "device_disconnected", "failed episode: words and fix apart, by code: " + status.Episodes[0]);
         Expect(status.Episodes[1] == ("ep-1", 4, "Reviewed", ""), "reviewed episode -> REVIEWED (4): " + status.Episodes[1]);
@@ -142,7 +142,7 @@ static class CompanionHarness
         var warned = Map(Pod + "," + Attributed + ",\"roles\":" + readyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task
             + ",\"warnings\":[{\"code\":\"slots_held\",\"who\":\"floor_manager\",\"args\":{\"held\":\"3\"}}]},\"headset\":{\"displayHz\":90.0,\"controllers\":[{\"side\":\"left\",\"connected\":true,\"tracked\":false,\"percent\":70}]}");
         Expect(warned.Block == null && warned.Warnings.Count == 2 && warned.Warnings[0].notice.Code == "controller_not_tracked"
-            && warned.Warnings[1].words.Headline == "3 episodes are held by attempts awaiting review", "warnings to the phone: " + warned.Warnings.Count);
+            && warned.Warnings[1].words.Headline == "Recordings are held by attempts awaiting review", "warnings to the phone: " + warned.Warnings.Count);
         var sealing = Map(Pod + "," + Attributed + ",\"attempts\":[{\"id\":\"ep-4\",\"stage\":\"sealing\",\"seal\":\"pending\",\"sealing_seconds\":130}]");
         Expect(sealing.Episodes[0].stage == HeadsetStatusMap.StageSealing && sealing.Sealing == 130 && sealing.Episodes[0].reason == "Sealing: Sealing for 2 min",
             "sealing reaches the phone with its time: " + sealing.Episodes[0]);
@@ -278,7 +278,7 @@ static class CompanionHarness
             == "The right wrist camera is not plugged in: Plug it into the hub, then press Check.", "a refused start in its notice's words");
         Expect(PodControlWords.HttpWords(409, "{\"error\":\"not_recording\"}", false) == "The stop was refused (code not_recording)", "a refused stop names its code");
         Expect(PodControlWords.HttpWords(503, "{\"error\":\"rig_not_ready\",\"reason\":\"rig_start_failed\",\"message\":\"sx_rig_start_armed failed: Device {\\\"code\\\":\\\"device\\\",\\\"detail\\\":\\\"start_session: {\\\\\\\"code\\\\\\\":\\\\\\\"http_409\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"no assigned episodes remain available; unfinished attempts reserve demand\\\\\\\"}\\\"}\"}", true)
-            == "No episodes left in this task: The task technician adds episodes in the Console or puts a new task on this rig's table.", "a Factory 409 reaches the phone in plain words");
+            == "Nothing left to record in this task: The task technician adds hours in the Console or puts a new task on this rig's table.", "a Factory 409 reaches the phone in plain words");
         Expect(PodControlWords.HttpWords(503, "{\"error\":\"rig_not_ready\",\"reason\":\"rig_start_failed\",\"message\":\"start_session: http_422 required readiness checks are not passing\"}", true)
             == "A Factory check is failing: Call a technician. The Console names the check.", "a Factory 422 reaches the phone in plain words");
         Expect(PodControlWords.HttpWords(500, "not json", false) == "The stop was refused (code http_500)", "an unreadable refusal names the status");

@@ -115,8 +115,8 @@ static class PodScreenHarness
         // Start only when the Factory would take it (factory.start_refusal, from quest-rig).
         var full = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[],\"admissible\":0," + Task
             + ",\"start_refusal\":{\"reason\":\"no_episodes\",\"checks\":[]}}");
-        Expect(full.StartBlocked && full.Blocker.Headline == "No episodes left in this task" && full.Blocker.Who == "Shift technician"
-            && full.Blocker.Action == "The task technician adds episodes in the Console or puts a new task on this rig's table.", "no episodes left: Start blocked: " + full.Blocker.Headline);
+        Expect(full.StartBlocked && full.Blocker.Headline == "Nothing left to record in this task" && full.Blocker.Who == "Shift technician"
+            && full.Blocker.Action == "The task technician adds hours in the Console or puts a new task on this rig's table.", "no episodes left: Start blocked: " + full.Blocker.Headline);
         var clock = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":false,\"blocking\":["
             + "{\"id\":\"rig_check\",\"state\":\"fail\",\"category\":\"hardware\",\"summary\":\"rig check is stale\"},"
             + "{\"id\":\"clock\",\"state\":\"fail\",\"category\":\"clock\",\"summary\":\"clock is not synchronized\",\"remediation\":\"Enable network time\"}]," + Task
@@ -126,6 +126,29 @@ static class PodScreenHarness
         var clockBlocker = PodScreenBoard.StartBlocker(JObject.Parse("{" + Pod + "," + Attributed + ",\"factory\":{\"start_refusal\":{\"reason\":\"readiness\",\"checks\":[\"x\"]}}}"));
         Expect(clockBlocker is { } c && c.Headline == "A Factory check is failing" && c.Who == "Technician" && !c.Action.Contains("run Check"),
             "a readiness refusal with no notice (an older library) names no check and never says run Check");
+
+        // The start-of-shift step strip (sx #5495, owner 2026-11-30): ① Open sx · Check in ② Scan your
+        // table ③ Press Start under the blocker's action, from the table's step field and phrases.
+        PodScreen Refused(string reason, string code) => Screen(Pod + "," + Unattributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard
+            + ",\"ready\":false,\"blocking\":[]," + Task + ",\"start_refusal\":{\"reason\":\"" + reason + "\",\"checks\":[],\"notice\":{\"code\":\"" + code
+            + "\",\"who\":\"collector\",\"args\":{}}}}");
+        Expect(OperatorNotices.Step("readiness_operator") == 1 && OperatorNotices.Step("scan_table") == 2 && OperatorNotices.Step("no_task") == 0,
+            "the table marks check in as step 1 and the scan as step 2");
+        var checkIn = Refused("readiness", "readiness_operator");
+        var checkInStrip = PodScreenBoard.StepStrip(checkIn.Blocker);
+        Expect(checkIn.StartBlocked && checkIn.Blocker.Step == 1 && !checkIn.Blocker.StepQuiet && checkIn.Blocker.Headline == "Check in first", "not checked in: waits on step 1");
+        Expect(checkInStrip == "<b><color=#FFC74D>① Open sx · Check in</color></b>   <color=#5C5C5A>② Scan your table</color>   <color=#5C5C5A>③ Press Start</color>",
+            "not checked in: step 1 highlighted, 2 and 3 dim: " + checkInStrip);
+        var scan = Refused("scan_table", "scan_table");
+        var scanStrip = PodScreenBoard.StepStrip(scan.Blocker);
+        Expect(scan.StartBlocked && scan.Blocker.Step == 2 && scan.Blocker.Headline == "Scan your table first", "table not scanned: waits on step 2");
+        Expect(scanStrip == "<color=#73E68C>✓ Open sx · Check in</color>   <b><color=#FFC74D>② Scan your table</color></b>   <color=#5C5C5A>③ Press Start</color>",
+            "table not scanned: step 1 ticked, 2 highlighted, 3 dim: " + scanStrip);
+        var readyStrip = PodScreenBoard.StepStrip(none.Blocker);
+        Expect(none.Blocker.Step == 3 && none.Blocker.StepQuiet, "ready: the quiet step 3 hint");
+        Expect(readyStrip == "<color=#9E9E99>✓ Open sx · Check in</color>   <color=#9E9E99>✓ Scan your table</color>   <color=#73E68C>③ Press Start</color>",
+            "ready: both steps ticked and muted, step 3 green and not bold: " + readyStrip);
+        Expect(PodScreenBoard.StepStrip(clock.Blocker) == "" && PodScreenBoard.StepStrip(full.Blocker) == "", "another readiness check, no episodes: no strip");
         var stale = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":false,\"blocking\":["
             + "{\"id\":\"rig_check\",\"state\":\"fail\",\"category\":\"hardware\",\"summary\":\"rig check is stale\"}]," + Task + ",\"start_refusal\":null}");
         Expect(!stale.StartBlocked, "a stale rig check alone leaves Start offered (the start checks first)");
@@ -141,7 +164,7 @@ static class PodScreenHarness
             "a Factory operator check never blocks the headset, nor names a sign-in as next: " + operatorCheck.Next);
         var refused409 = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "}",
             new StartRefusal("rig_start_failed", "start_session: {\"code\":\"http_409\",\"message\":\"no assigned episodes remain available; unfinished attempts reserve demand\"}", T0));
-        Expect(refused409.Blocker.Headline == "No episodes left in this task", "a 409 refusal in plain words: " + refused409.Blocker.Headline);
+        Expect(refused409.Blocker.Headline == "Nothing left to record in this task", "a 409 refusal in plain words: " + refused409.Blocker.Headline);
         var refused422 = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task + "}",
             new StartRefusal("rig_start_failed", "start_session: {\"code\":\"http_422\",\"message\":\"required readiness checks are not passing\"}", T0));
         Expect(refused422.Blocker.Headline == "A Factory check is failing" && !refused422.Blocker.Headline.Contains("start_session"), "a 422 refusal in plain words: " + refused422.Blocker.Headline);
@@ -193,6 +216,7 @@ static class PodScreenHarness
             + Role("right_hand_encoder", "/dev/bus/usb/001/005", true, "1-1.4", "ready", "", "{\"samples\":0}") + "],\"factory\":{" + Heard + "," + Task + "}";
         var first = Screen(Recording(30, 100), live: liveness, at: T0);
         Expect(first.Devices[0].Pill == "Live" && first.Devices[0].Value == "port 1-1.1 · 30 fps", "camera live: " + first.Devices[0].Value);
+        Expect(first.Recording && PodScreenBoard.StepStrip(first.Blocker) == "", "recording: no step strip");
         Expect(first.Devices[3].Pill == "Starting" && first.Devices[3].Tone == PodTone.Warning, "an encoder at 0 samples is starting at first");
         var later = Screen(Recording(30, 100), live: liveness, at: T0.AddSeconds(4));
         Expect(later.Devices[0].Pill == "Silent" && later.Devices[2].Pill == "Silent", "counters that stopped rising go silent");
@@ -241,7 +265,7 @@ static class PodScreenHarness
         var sealing = PodScreenBoard.EpisodeRow(A("sealing", seal: "pending"));
         Expect(sealing.Reached == 1 && sealing.FailedAt == -1 && sealing.Stage == "Sealing", "sealing: recorded, sealing next");
         var refused = PodScreenBoard.EpisodeRow(A("refused", seal: "refused", detail: "gap"));
-        Expect(refused.FailedAt == 1 && refused.Tone == PodTone.Error && refused.Stage == "Seal refused" && refused.Detail == "Last episode not kept: it did not pass the quality check",
+        Expect(refused.FailedAt == 1 && refused.Tone == PodTone.Error && refused.Stage == "Seal refused" && refused.Detail == "Last recording not kept: it did not pass the quality check",
             "seal refused at step 2, in words: " + refused.Detail);
         var reported = PodScreenBoard.EpisodeRow(A("reported"));
         Expect(reported.Reached == 3 && reported.Stage == "Reported", "reported, not yet in the workspace: " + reported.Stage);

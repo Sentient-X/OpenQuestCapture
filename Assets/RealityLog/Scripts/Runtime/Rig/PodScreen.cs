@@ -36,8 +36,15 @@ namespace RealityLog.Rig
         public string Button { get; }
         /// <summary>The notice it words; null for Ready and Recording.</summary>
         public OperatorNotice? Notice { get; }
+        /// <summary>
+        /// The start-of-shift step it waits on, for the step strip (① check in ② scan the table
+        /// ③ press Start): the notice's table <c>step</c> (1 or 2), 3 on Ready (the quiet hint), else 0.
+        /// </summary>
+        public int Step { get; }
+        /// <summary>True for Ready's hint: the strip is quiet.</summary>
+        public bool StepQuiet => Step == OperatorNotices.Steps;
 
-        public PodBlocker(string headline, string action, PodTone tone)
+        public PodBlocker(string headline, string action, PodTone tone, int step = 0)
         {
             Headline = headline;
             Action = action;
@@ -46,6 +53,7 @@ namespace RealityLog.Rig
             Who = "";
             Button = "";
             Notice = null;
+            Step = step;
         }
 
         private PodBlocker(OperatorNotice notice, OperatorMessage words, PodTone tone)
@@ -57,6 +65,7 @@ namespace RealityLog.Rig
             Who = words.WhoLabel;
             Button = words.Button;
             Notice = new OperatorNotice(words.Code, words.Who, words.Args);
+            Step = OperatorNotices.Step(words.Code);
         }
 
         /// <summary>A notice in the table's words.</summary>
@@ -801,8 +810,38 @@ namespace RealityLog.Rig
                 return PodBlocker.Of(OperatorNotice.FromJson(lastCheck["notice"]) ?? CheckNotice(failedCheck.problems), PodTone.Error);
             }
             if (Unfinished(factory) is { } unfinished) return unfinished;
-            return new PodBlocker(OperatorNotices.Phrase("ready"), OperatorNotices.Phrase("ready_action"), PodTone.Good);
+            // Ready: the strip's last step, quiet, as a reminder of the order (only once a table is loaded).
+            return new PodBlocker(OperatorNotices.Phrase("ready"), OperatorNotices.Phrase("ready_action"), PodTone.Good,
+                OperatorNotices.Loaded ? OperatorNotices.Steps : 0);
         }
+
+        /// <summary>
+        /// The step strip under the blocker's action, as one rich-text line: earlier steps ticked,
+        /// the one it waits on highlighted (amber and bold; green and plain on Ready's quiet hint),
+        /// later ones dim. "" for no strip. English only: the card's fonts have no Devanagari.
+        /// </summary>
+        public static string StepStrip(PodBlocker blocker)
+        {
+            if (blocker.Step < 1 || !OperatorNotices.Loaded) return "";
+            var parts = new List<string>();
+            for (int step = 1; step <= OperatorNotices.Steps; step++)
+            {
+                var words = OperatorNotices.StepWords(step);
+                if (words.Length == 0) return "";
+                var number = ((char)('①' + step - 1)).ToString();
+                parts.Add(step < blocker.Step ? "<color=" + (blocker.StepQuiet ? StepMuted : StepDone) + ">✓ " + words + "</color>"
+                    : step == blocker.Step ? (blocker.StepQuiet ? "<color=" + StepDone + ">" + number + " " + words + "</color>"
+                        : "<b><color=" + StepNow + ">" + number + " " + words + "</color></b>")
+                    : "<color=" + StepLater + ">" + number + " " + words + "</color>");
+            }
+            return string.Join("   ", parts);
+        }
+
+        // The in-tree capture app's strip colours (sx RigPanel.StepStrip), one look on both headset apps.
+        private const string StepDone = "#73E68C";
+        private const string StepNow = "#FFC74D";
+        private const string StepLater = "#5C5C5A";
+        private const string StepMuted = "#9E9E99";
 
         /// <summary>
         /// A collection that cannot finish (factory.unfinished: a verdict or answer the Factory
