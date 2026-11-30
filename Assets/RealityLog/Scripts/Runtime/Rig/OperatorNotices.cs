@@ -136,6 +136,21 @@ namespace RealityLog.Rig
         public static string Phrase(string key, params (string name, string value)[] args) =>
             Fill(Str(table?["phrases"]?[key]), args.ToDictionary(a => a.name, a => a.value));
 
+        /// <summary>The start-of-shift steps the strip shows: check in, scan the table, press Start.</summary>
+        public const int Steps = 3;
+
+        /// <summary>
+        /// The start-of-shift step a notice waits on (its table entry's <c>step</c>: 1 check in, 2 scan
+        /// the table), 0 for a notice that is no step or before a table is loaded.
+        /// </summary>
+        public static int Step(string code) =>
+            table?["notices"]?[code]?["step"] is JValue { Type: JTokenType.Integer } step && (long)step is >= 1 and <= Steps
+                ? (int)(long)step
+                : 0;
+
+        /// <summary>Step <paramref name="step"/>'s words (phrase <c>onboarding_step{n}</c>), "" before a table is loaded.</summary>
+        public static string StepWords(int step) => Phrase("onboarding_step" + step);
+
         public static OperatorMessage Render(OperatorNotice notice)
         {
             var entry = table?["notices"]?[notice.Code] as JObject;

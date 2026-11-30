@@ -83,7 +83,7 @@ namespace RealityLog.UI
         private TextMeshProUGUI chipText = default!;
         // The blocker banner.
         private Image blockerPanel = default!;
-        private TextMeshProUGUI blockerHeadline = default!, blockerAction = default!, blockerFine = default!;
+        private TextMeshProUGUI blockerHeadline = default!, blockerAction = default!, blockerSteps = default!, blockerFine = default!;
         // The blocker's button (Check) when its notice names one.
         private GameObject blockerButton = default!;
         private TextMeshProUGUI blockerButtonText = default!;
@@ -180,6 +180,7 @@ namespace RealityLog.UI
             var view = card.AddComponent<PodCardView>();
             view.sprite = sprite;
             view.font = font;
+            AddStepGlyphs(font);
             view.Build();
             view.Refresh(force: true);
             return view;
@@ -301,6 +302,11 @@ namespace RealityLog.UI
             var who = s.Blocker.Who ?? "";
             Set(blockerAction, who.Length > 0 ? "<b>" + who + ":</b> " + (s.Blocker.Action ?? "") : s.Blocker.Action ?? "");
             Show(blockerAction.gameObject, !string.IsNullOrEmpty(s.Blocker.Action));
+            // The start-of-shift step strip under the action (sx #5495): ① check in ② scan the table ③ press Start.
+            var strip = PodScreenBoard.StepStrip(s.Blocker);
+            blockerSteps.fontSize = s.Blocker.StepQuiet ? 18 : 20;
+            Set(blockerSteps, strip);
+            Show(blockerSteps.gameObject, strip.Length > 0);
             var fine = s.Blocker.StillFine ?? "";
             Set(blockerFine, fine.Length > 0 ? OperatorNotices.Phrase("still_fine_label") + ": " + fine : "");
             Show(blockerFine.gameObject, fine.Length > 0);
@@ -322,6 +328,31 @@ namespace RealityLog.UI
                 Set(row.Label, warning.Who ?? "");
                 Set(row.Value, "<color=" + amber + ">" + (warning.Headline ?? "") + "</color>\n<size=88%>" + (warning.Action ?? "") + "</size>");
             }
+        }
+
+        // ① ② ③ ✓ for the step strip: the card's LiberationSans has none of them, so Inter (OFL, the
+        // in-tree capture app's CaptureInter.ttf, in Resources) backs the card's font for those glyphs.
+        // Neither has Devanagari: the strip is English on the headset.
+        private static TMP_FontAsset? stepGlyphs;
+
+        private static void AddStepGlyphs(TMP_FontAsset? font)
+        {
+            var card = font != null ? font : TMP_Settings.defaultFontAsset;
+            if (card == null) return;
+            if (stepGlyphs == null)
+            {
+                var inter = Resources.Load<Font>("CaptureInter");
+                if (inter == null)
+                {
+                    Debug.LogWarning("PodCardView: no CaptureInter font in Resources; the step strip's ① ② ③ ✓ will not draw");
+                    return;
+                }
+                stepGlyphs = TMP_FontAsset.CreateFontAsset(inter);
+                if (stepGlyphs == null) return;
+                stepGlyphs.name = "CaptureInter (step glyphs)";
+            }
+            card.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
+            if (!card.fallbackFontAssetTable.Contains(stepGlyphs)) card.fallbackFontAssetTable.Add(stepGlyphs);
         }
 
         /// <summary>The blocker's button: the control its notice names.</summary>
@@ -704,6 +735,7 @@ namespace RealityLog.UI
             blockerHeadline = Text("Headline", blocker, 24, TextColor, Cell.Wrapping);
             blockerHeadline.fontStyle = FontStyles.Bold;
             blockerAction = Text("Action", blocker, 21, TextColor, Cell.Wrapping);
+            blockerSteps = Text("Steps", blocker, 20, TextColor, Cell.Wrapping);
             blockerFine = Text("StillFine", blocker, 19, DimTextColor, Cell.Wrapping);
             var blockerActions = Row("BlockerActions", blocker, PillHeight);
             blockerButton = Pill(blockerActions, "BlockerButton", PrimaryColor, PressBlockerButton, out blockerButtonText, out _);
