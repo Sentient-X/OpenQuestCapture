@@ -61,15 +61,15 @@ static class OperatorNoticesHarness
         var cases = new (string notice, string stage, string seal, string outcome, string headline, string who)[]
         {
             ("{\"code\":\"seal_video_gap\",\"args\":{\"side\":\"left\",\"camera\":\"head\"}}", "refused", "refused", "complete",
-                "Last episode not kept: the left head camera skipped frames", "Collector"),
+                "Last recording not kept: the left head camera skipped frames", "Collector"),
             ("{\"code\":\"seal_controller_frozen\",\"args\":{\"side\":\"left\"}}", "refused", "refused", "complete",
-                "Last episode not kept: the left controller stopped tracking", "Collector"),
+                "Last recording not kept: the left controller stopped tracking", "Collector"),
             ("{\"code\":\"video_behind\",\"args\":{\"side\":\"right\"}}", "failed", "", "failed",
-                "Last episode stopped: the right wrist camera video could not keep up", "Collector"),
+                "Last recording stopped: the right wrist camera video could not keep up", "Collector"),
             ("{\"code\":\"gripper_link_lost\",\"args\":{\"side\":\"left\"}}", "failed", "", "failed",
-                "Last episode stopped: the left gripper sensor lost its connection", "Collector"),
+                "Last recording stopped: the left gripper sensor lost its connection", "Collector"),
             ("{\"code\":\"seal_gripper_timing\",\"args\":{}}", "reported", "refused", "complete",
-                "Last episode not kept: the gripper sensor's timing was off", "Technician"),
+                "Last recording not kept: the gripper sensor's timing was off", "Technician"),
         };
         foreach (var c in cases)
         {
@@ -96,7 +96,7 @@ static class OperatorNoticesHarness
         // Start blocks, each with its owner.
         var held = Screen(Pod + "," + Attributed + ",\"factory\":{\"link\":{\"ok\":true,\"heard_seconds_ago\":3},\"ready\":true,\"blocking\":[],\"task\":{\"name\":\"t\"},"
             + "\"start_refusal\":{\"reason\":\"no_episodes\",\"held\":4,\"notice\":{\"code\":\"no_episodes\",\"who\":\"floor_manager\",\"args\":{}}}}");
-        Expect(held.StartBlocked && held.Blocker.Headline == "No episodes left in this task" && held.Blocker.Who == "Shift technician",
+        Expect(held.StartBlocked && held.Blocker.Headline == "Nothing left to record in this task" && held.Blocker.Who == "Shift technician",
             "no episodes, held by review, reads as over (E3135): " + held.Blocker.Headline);
         var build = Screen(Pod + "," + Attributed + ",\"factory\":{\"link\":{\"ok\":true},\"ready\":false,\"blocking\":[{\"id\":\"recorder_build\",\"state\":\"fail\",\"category\":\"build\"}],\"task\":{\"name\":\"t\"},"
             + "\"start_refusal\":{\"reason\":\"readiness\",\"notice\":{\"code\":\"build_not_accepted\",\"args\":{}}}}");
@@ -108,16 +108,16 @@ static class OperatorNoticesHarness
         const long Defaults = 1_320_000_000L + 928_800_000L;
         var storage = Screen(Pod + "," + Attributed + "," + Factory + ",\"native\":{\"storage\":{\"free_bytes\":1900000000,\"required_bytes\":" + Defaults
             + ",\"backlog_bytes\":0,\"backlog_episodes\":0,\"held\":{\"unreported\":{\"attempts\":2},\"awaiting_factory\":{\"attempts\":3}}}}");
-        Expect(storage.StartBlocked && storage.Blocker.Headline == "Not enough space: 1.9 GB free, 2.2 GB needed for the next episode"
-            && storage.Blocker.StillFine.StartsWith("5 episodes are waiting to upload"), "storage with numbers: " + storage.Blocker.Headline + " / " + storage.Blocker.StillFine);
+        Expect(storage.StartBlocked && storage.Blocker.Headline == "Not enough space: 1.9 GB free, 2.2 GB needed for the next recording"
+            && storage.Blocker.StillFine.StartsWith("Recordings waiting to upload"), "storage with numbers: " + storage.Blocker.Headline + " / " + storage.Blocker.StillFine);
         // Episodes still to seal are part of what the rig refuses on: shown apart, adding up.
         var sealing = Screen(Pod + "," + Attributed + "," + Factory + ",\"native\":{\"storage\":{\"free_bytes\":3000000000,\"required_bytes\":" + (Defaults + 2_200_000_000)
             + ",\"backlog_bytes\":2200000000,\"backlog_episodes\":2,\"held\":{}}}");
-        Expect(sealing.StartBlocked && sealing.Blocker.Headline == "Not enough space: 3.0 GB free, 4.4 GB needed (2.2 GB for the next episode, 2.2 GB for 2 episodes still to seal)",
+        Expect(sealing.StartBlocked && sealing.Blocker.Headline == "Not enough space: 3.0 GB free, 4.4 GB needed (2.2 GB for the next recording, 2.2 GB still to seal)",
             "storage split: " + sealing.Blocker.Headline);
         // At exactly required_bytes the rig starts, so the card does too (a warning, room for one more only).
         var exact = Screen(Pod + "," + Attributed + "," + Factory + ",\"native\":{\"storage\":{\"free_bytes\":" + Defaults + ",\"required_bytes\":" + Defaults + ",\"held\":{}}}");
-        Expect(!exact.StartBlocked && exact.Warnings.Any(w => w.Headline == "Space is tight: 2.2 GB free, 2.2 GB needed for the next episode"), "at the rig's own figure Start is offered, with a warning");
+        Expect(!exact.StartBlocked && exact.Warnings.Any(w => w.Headline == "Space is tight: 2.2 GB free, 2.2 GB needed for the next recording"), "at the rig's own figure Start is offered, with a warning");
         var roomy = Screen(Pod + "," + Attributed + "," + Factory + ",\"native\":{\"storage\":{\"free_bytes\":" + 2 * Defaults + ",\"required_bytes\":" + Defaults + ",\"held\":{}}}");
         Expect(!roomy.StartBlocked && roomy.Warnings.Count == 0, "room for two episodes: no storage warning");
 
@@ -134,7 +134,7 @@ static class OperatorNoticesHarness
         Expect(PodScreenBoard.Chip(warn, PodReadiness.Ready, "Ready") == (PodTone.Warning, "Warnings"), "only warnings: the chip says Warnings");
         Expect(PodScreenBoard.Chip(next, PodReadiness.Ready, "Ready") == (PodTone.Good, "Ready"), "ready: the pod's own chip");
         Expect(words.Contains("The left controller is not tracked") && words.Contains("The right controller is at 12%")
-            && words.Contains("The display runs at 72 Hz, not 90 Hz") && words.Any(w => w == "Space is tight: 9.0 GB free, 7.5 GB needed for the next episode"), "pre-start warnings: " + string.Join(" | ", words));
+            && words.Contains("The display runs at 72 Hz, not 90 Hz") && words.Any(w => w == "Space is tight: 9.0 GB free, 7.5 GB needed for the next recording"), "pre-start warnings: " + string.Join(" | ", words));
         var recording = Screen(Pod + "," + Attributed + "," + Factory + ",\"episodeActive\":true,\"headset\":{\"displayHz\":72.0}");
         Expect(recording.Warnings.Count == 0, "no warnings while recording");
 

@@ -115,8 +115,8 @@ static class PodScreenHarness
         // Start only when the Factory would take it (factory.start_refusal, from quest-rig).
         var full = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[],\"admissible\":0," + Task
             + ",\"start_refusal\":{\"reason\":\"no_episodes\",\"checks\":[]}}");
-        Expect(full.StartBlocked && full.Blocker.Headline == "No episodes left in this task" && full.Blocker.Who == "Shift technician"
-            && full.Blocker.Action == "The task technician adds episodes in the Console or puts a new task on this rig's table.", "no episodes left: Start blocked: " + full.Blocker.Headline);
+        Expect(full.StartBlocked && full.Blocker.Headline == "Nothing left to record in this task" && full.Blocker.Who == "Shift technician"
+            && full.Blocker.Action == "The task technician adds hours in the Console or puts a new task on this rig's table.", "no episodes left: Start blocked: " + full.Blocker.Headline);
         var clock = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":false,\"blocking\":["
             + "{\"id\":\"rig_check\",\"state\":\"fail\",\"category\":\"hardware\",\"summary\":\"rig check is stale\"},"
             + "{\"id\":\"clock\",\"state\":\"fail\",\"category\":\"clock\",\"summary\":\"clock is not synchronized\",\"remediation\":\"Enable network time\"}]," + Task
@@ -164,7 +164,7 @@ static class PodScreenHarness
             "a Factory operator check never blocks the headset, nor names a sign-in as next: " + operatorCheck.Next);
         var refused409 = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "}",
             new StartRefusal("rig_start_failed", "start_session: {\"code\":\"http_409\",\"message\":\"no assigned episodes remain available; unfinished attempts reserve demand\"}", T0));
-        Expect(refused409.Blocker.Headline == "No episodes left in this task", "a 409 refusal in plain words: " + refused409.Blocker.Headline);
+        Expect(refused409.Blocker.Headline == "Nothing left to record in this task", "a 409 refusal in plain words: " + refused409.Blocker.Headline);
         var refused422 = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task + "}",
             new StartRefusal("rig_start_failed", "start_session: {\"code\":\"http_422\",\"message\":\"required readiness checks are not passing\"}", T0));
         Expect(refused422.Blocker.Headline == "A Factory check is failing" && !refused422.Blocker.Headline.Contains("start_session"), "a 422 refusal in plain words: " + refused422.Blocker.Headline);
@@ -265,7 +265,7 @@ static class PodScreenHarness
         var sealing = PodScreenBoard.EpisodeRow(A("sealing", seal: "pending"));
         Expect(sealing.Reached == 1 && sealing.FailedAt == -1 && sealing.Stage == "Sealing", "sealing: recorded, sealing next");
         var refused = PodScreenBoard.EpisodeRow(A("refused", seal: "refused", detail: "gap"));
-        Expect(refused.FailedAt == 1 && refused.Tone == PodTone.Error && refused.Stage == "Seal refused" && refused.Detail == "Last episode not kept: it did not pass the quality check",
+        Expect(refused.FailedAt == 1 && refused.Tone == PodTone.Error && refused.Stage == "Seal refused" && refused.Detail == "Last recording not kept: it did not pass the quality check",
             "seal refused at step 2, in words: " + refused.Detail);
         var reported = PodScreenBoard.EpisodeRow(A("reported"));
         Expect(reported.Reached == 3 && reported.Stage == "Reported", "reported, not yet in the workspace: " + reported.Stage);
