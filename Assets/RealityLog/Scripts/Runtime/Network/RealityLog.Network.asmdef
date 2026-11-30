@@ -9,7 +9,7 @@
         "GUID:f64c9ebcd7899c3448a08dc9f9ddbe30"
     ],
     "includePlatforms": [],
-    "excludePlatforms": [],
+    "excludePlatforms": ["Android"],
     "allowUnsafeCode": false,
     "overrideReferences": false,
     "precompiledReferences": [],
