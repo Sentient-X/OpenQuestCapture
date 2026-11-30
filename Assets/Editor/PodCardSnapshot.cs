@@ -191,6 +191,9 @@ public static class PodCardSnapshot
         yield return ("k-recording-controller-lost", RecordingControllerLost());
         yield return ("l-upload-backlog", UploadBacklog());
         yield return ("l-gripper-sensor-silent", GripperSensorSilent());
+        yield return ("m-step-check-in", StepCheckIn());
+        yield return ("n-step-scan-table", StepScanTable());
+        yield return ("o-step-ready", StepReady());
     }
 
     // ---- The operator's words, through the real board from the status the rig and the app write ----
@@ -284,6 +287,22 @@ public static class PodCardSnapshot
         "\"sides\":[{\"side\":\"left\",\"last_sample_age_ms\":12,\"gaps_recent\":0,\"encoder_ok\":true}," +
         "{\"side\":\"right\",\"last_sample_age_ms\":9,\"gaps_recent\":2,\"last_gap_ms\":1400,\"last_gap_ago_ms\":8000,\"encoder_ok\":false}]}",
         PodReadiness.Ready, "Ready");
+
+    /// <summary>A start the Factory refuses with one notice (factory.start_refusal), no collector yet.</summary>
+    private static PodCardState StartRefused(string reason, string code) => Live(LivePod.Replace(
+            "\"floor\":{\"collector\":{\"id\":\"usr_asha\",\"name\":\"Asha Rao\"}}", "\"floor\":{\"collector\":null}")
+        + ",\"factory\":{" + LiveFactory + ",\"start_refusal\":{\"reason\":\"" + reason + "\",\"checks\":[]," +
+        "\"notice\":{\"code\":\"" + code + "\",\"who\":\"collector\",\"args\":{}}}}",
+        PodReadiness.Refused, "Refused");
+
+    /// <summary>(m) Not checked in (readiness_operator, step 1): the step strip under the action (sx #5495).</summary>
+    private static PodCardState StepCheckIn() => StartRefused("readiness", "readiness_operator");
+
+    /// <summary>(n) The table not scanned this shift (scan_table, step 2).</summary>
+    private static PodCardState StepScanTable() => StartRefused("scan_table", "scan_table");
+
+    /// <summary>(o) Ready through the board: the quiet ③ Press Start hint.</summary>
+    private static PodCardState StepReady() => Live(LivePod + ",\"factory\":{" + LiveFactory + "}", PodReadiness.Ready, "Ready");
 
     /// <summary>(k) Recording, the left controller out of hand for 3 s: the banner says so, recording goes on.</summary>
     private static PodCardState RecordingControllerLost() => Recording(Live(LivePod + ",\"episodeActive\":true,\"factory\":{" + LiveFactory + "}," +
