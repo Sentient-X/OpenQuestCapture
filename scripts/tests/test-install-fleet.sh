@@ -3,7 +3,8 @@
 # touched) and checks: up to date -> skipped; running without --stop -> skipped, not installed;
 # --stop -> force-stop, install, versionCode verified, DUMP granted; unreachable; a signer
 # mismatch is reported and never uninstalled; --dry-run installs nothing; a stdin list with
-# comments; exit 1 when one target fails. Usage: scripts/tests/test-install-fleet.sh
+# comments; exit 1 when one target fails; an older APK is a downgrade (pm install -r -d) and a
+# refused downgrade is never uninstalled. Usage: scripts/tests/test-install-fleet.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,7 +19,9 @@ mkdir -p "$work/bin" "$work/sdk/build-tools/35.0.0"
 cat >"$work/bin/adb" <<'SHIM'
 #!/usr/bin/env bash
 # Fake adb: one directory per target under $FAKE/<target>/ with serial, code (installed
-# versionCode), running, unreachable, incompatible. Every call is appended to $FAKE/calls.
+# versionCode), running, unreachable, incompatible, push_breaks, install_breaks,
+# downgrade_refused; staged is the APK pushed to /data/local/tmp. Like a Quest, `pm install`
+# refuses an older versionCode without -d. Every call is appended to $FAKE/calls.
 set -euo pipefail
 echo "$*" >>"$FAKE/calls"
 pkg=com.samusynth.OpenQuestCapture
@@ -30,18 +33,9 @@ d=$FAKE/$t
 case "$cmd" in
   connect) if [ -f "$d/unreachable" ]; then echo "failed to connect to $t"; exit 1; fi; echo "connected to $t" ;;
   wait-for-device) if [ -f "$d/unreachable" ]; then echo "error: device '$t' not found" >&2; exit 1; fi ;;
-  install)
-    if [ -f "$d/incompatible" ]; then
-      echo "Performing Streamed Install"
-      echo "adb: failed to install $2: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package $pkg signatures do not match newer version; ignoring!]"
-      exit 1
-    fi
-    [ -f "$d/running" ] && { echo "fake adb: install while $pkg runs on $t" >&2; exit 1; }
-    if [ -f "$d/stream_breaks" ] && [[ " $* " != *" --no-streaming "* ]]; then
-      echo "adb: failed to install ${@: -1}: Performing Streamed Install"; exit 1
-    fi
-    [ -f "$d/install_breaks" ] && { echo "adb: failed to install ${@: -1}: couldn't read from device"; exit 1; }
-    echo "$APK_CODE" >"$d/code"; echo "Performing Streamed Install"; echo "Success" ;;
+  push)
+    [ -f "$d/push_breaks" ] && { echo "adb: error: failed to copy '$1' to '$2': device offline"; exit 1; }
+    cp "$1" "$d/staged"; echo "$1: 1 file pushed" ;;
   uninstall) echo "fake adb: uninstall is never allowed" >&2; exit 1 ;;
   shell)
     case "$*" in
@@ -49,6 +43,23 @@ case "$cmd" in
       "dumpsys package $pkg")
         echo "Packages:"; echo "  Package [$pkg]"
         [ -f "$d/code" ] && echo "    versionCode=$(cat "$d/code") minSdk=29 targetSdk=34" || true ;;
+      "sha256sum /data/local/tmp/"*)
+        [ -f "$d/staged" ] || { echo "sha256sum: ${*: -1}: No such file or directory"; exit 1; }
+        echo "$(sha256sum "$d/staged" | cut -d' ' -f1)  ${*: -1}" ;;
+      "rm -f /data/local/tmp/"*) rm -f "$d/staged" ;;
+      "pm install -r "*)
+        [ -f "$d/staged" ] || { echo "Failure [INSTALL_FAILED_INVALID_URI]"; exit 1; }
+        [ -f "$d/running" ] && { echo "fake adb: install while $pkg runs on $t" >&2; exit 1; }
+        if [ -f "$d/incompatible" ]; then
+          echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package $pkg signatures do not match newer version; ignoring!]"; exit 1
+        fi
+        [ -f "$d/install_breaks" ] && { echo "Failure [INSTALL_FAILED_INTERNAL_ERROR]"; exit 1; }
+        if [ -f "$d/code" ] && [ "$APK_CODE" -lt "$(cat "$d/code")" ]; then
+          if [[ " $* " != *" -d "* ]] || [ -f "$d/downgrade_refused" ]; then
+            echo "Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected: Update version code $APK_CODE is older than current $(cat "$d/code")]"; exit 1
+          fi
+        fi
+        echo "$APK_CODE" >"$d/code"; echo "Success" ;;
       "pidof $pkg") [ -f "$d/running" ] && echo 4242 || exit 1 ;;
       "am force-stop $pkg") rm -f "$d/running" ;;
       "am start -n $pkg/com.unity3d.player.UnityPlayerGameActivity") touch "$d/running"; echo "Starting: Intent" ;;
@@ -108,7 +119,7 @@ fresh current; headset 3487C10J5K07MS 3487C10J5K07MS 85 running
 run "$apk" 3487C10J5K07MS
 check "up to date: exit 0" test "$rc" -eq 0
 check "up to date: in the table" row 3487C10J5K07MS 3487C10J5K07MS "up to date"
-check "up to date: no install" not_called "install -r"
+check "up to date: no install" not_called "pm install"
 check "up to date: no force-stop" not_called "am force-stop"
 check "up to date: badging read once" test "$(grep -c "dump badging" "$FAKE/calls")" -eq 1
 
@@ -117,7 +128,7 @@ fresh running; headset 340YC10GBR0PFM 340YC10GBR0PFM 76 running
 run "$apk" 340YC10GBR0PFM
 check "running: exit 0" test "$rc" -eq 0
 check "running: skipped, names --stop" row 340YC10GBR0PFM 340YC10GBR0PFM "running, skipped (pass --stop)"
-check "running: no install" not_called "install -r"
+check "running: no install" not_called "pm install"
 check "running: no force-stop" not_called "am force-stop"
 check "running: still on 76" test "$(code_of 340YC10GBR0PFM)" = 76
 
@@ -126,7 +137,7 @@ fresh stop; headset 340YC10GBR0PFM 340YC10GBR0PFM 76 running
 run --stop "$apk" 340YC10GBR0PFM
 check "--stop: exit 0" test "$rc" -eq 0
 check "--stop: force-stop before install" called "shell am force-stop $pkg"
-check "--stop: installed with -r" called "install -r $apk"
+check "--stop: pushed, then pm install -r -d" called "shell pm install -r -d /data/local/tmp/oqc-85.apk"
 check "--stop: updated 76 -> 85" grep -qE '^340YC10GBR0PFM +340YC10GBR0PFM +76 +85 +updated' <<<"$out"
 check "--stop: device now on 85" test "$(code_of 340YC10GBR0PFM)" = 85
 check "--stop: DUMP granted" called "pm grant $pkg android.permission.DUMP"
@@ -139,7 +150,7 @@ check "unreachable: exit 1" test "$rc" -eq 1
 check "unreachable: ip gets :5555 and connect" called "connect 192.168.29.77:5555"
 check "unreachable: ip in the table" row 192.168.29.77:5555 '\?' unreachable
 check "unreachable: serial in the table" row 2G0YC5ZG8K0123 '\?' unreachable
-check "unreachable: no install" not_called "install -r"
+check "unreachable: no install" not_called "pm install"
 
 # 5. Signer mismatch: reported for a person, never uninstalled.
 fresh signer; headset 2G0YC5ZG8K0123 2G0YC5ZG8K0123 67 incompatible
@@ -156,7 +167,7 @@ check "dry-run: exit 0" test "$rc" -eq 0
 check "dry-run: would install" row A1 SER-A1 "would install 84 -> 85"
 check "dry-run: up to date" row B2 SER-B2 "up to date"
 check "dry-run: running would skip" row C3 SER-C3 "running, would skip (pass --stop)"
-check "dry-run: no install" not_called "install -r"
+check "dry-run: no install" not_called "pm install"
 check "dry-run: no force-stop" not_called "am force-stop"
 check "dry-run: A1 still on 84" test "$(code_of A1)" = 84
 
@@ -178,7 +189,7 @@ fresh recording; headset R1 SER-R1 84 running; echo 3 >"$FAKE/R1/take_age"
 run --stop "$apk" R1
 check "recording: skipped" row R1 SER-R1 "recording a take (head video written 3 s ago), skipped"
 check "recording: no force-stop" not_called "am force-stop"
-check "recording: no install" not_called "install -r"
+check "recording: no install" not_called "pm install"
 check "recording: still on 84" test "$(code_of R1)" = 84
 # ... and a take that ended 40 s ago does not hold the install.
 fresh idle; headset I1 SER-I1 84 running; echo 40 >"$FAKE/I1/take_age"
@@ -186,11 +197,34 @@ run --stop "$apk" I1
 check "idle 40 s: updated and relaunched" grep -qE '^I1 +SER-I1 +84 +85 +updated, relaunched' <<<"$out"
 check "idle 40 s: relaunched with am start -n" called "shell am start -n $pkg/com.unity3d.player.UnityPlayerGameActivity"
 
-# 10. A streamed install that breaks on Wi-Fi: retried once with --no-streaming, which lands.
-fresh stream; headset W1 SER-W1 84 running stream_breaks
+# 10. A push that breaks on Wi-Fi: the app is never stopped, nothing installed.
+fresh push; headset W1 SER-W1 84 running push_breaks
 run --stop "$apk" W1
-check "stream breaks: retried --no-streaming" called "install -r --no-streaming $apk"
-check "stream breaks: updated and relaunched" grep -qE '^W1 +SER-W1 +84 +85 +updated, relaunched' <<<"$out"
+check "push breaks: exit 1" test "$rc" -eq 1
+check "push breaks: app untouched" row W1 SER-W1 "failed: push: adb: error: failed to copy"
+check "push breaks: no force-stop" not_called "am force-stop"
+check "push breaks: still on 84" test "$(code_of W1)" = 84
+
+# 12. Rollback: an older APK replaces a newer build with -d, and says downgrade.
+fresh down; headset D1 SER-D1 123 running; headset D2 SER-D2 123
+run --dry-run --stop "$apk" D1 D2
+check "downgrade dry-run: plan says downgrade (running)" row D1 SER-D1 "stop, downgrade 123 -> 85, relaunch"
+check "downgrade dry-run: plan says downgrade" row D2 SER-D2 "would downgrade 123 -> 85"
+check "downgrade dry-run: nothing installed" test "$(code_of D2)" = 123
+run --stop "$apk" D1 D2
+check "downgrade: exit 0" test "$rc" -eq 0
+check "downgrade: downgraded and relaunched" grep -qE '^D1 +SER-D1 +123 +85 +downgraded, relaunched' <<<"$out"
+check "downgrade: idle one downgraded" grep -qE '^D2 +SER-D2 +123 +85 +downgraded$' <<<"$out"
+check "downgrade: device now on 85" test "$(code_of D1)" = 85
+
+# 13. A headset that refuses the downgrade: reported, relaunched, never uninstalled.
+fresh refused; headset Z1 SER-Z1 123 running downgrade_refused
+run --stop "$apk" Z1
+check "downgrade refused: exit 1" test "$rc" -eq 1
+check "downgrade refused: says ask a person" row Z1 SER-Z1 "failed: the headset refused the downgrade 123 -> 85; never uninstall"
+check "downgrade refused: relaunched" grep -qE '^Z1 .*, relaunched' <<<"$out"
+check "downgrade refused: never uninstalls" not_called "uninstall"
+check "downgrade refused: still on 123" test "$(code_of Z1)" = 123
 
 # 11. An install that fails both ways: the stopped app runs again, and the row says so.
 fresh broken; headset X1 SER-X1 84 running install_breaks
