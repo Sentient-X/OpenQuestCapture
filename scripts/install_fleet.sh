@@ -21,6 +21,10 @@
 #   --dry-run     print the plan per target and install nothing
 # A running app is never killed without --stop and a package is never uninstalled: a signer
 # mismatch (INSTALL_FAILED_UPDATE_INCOMPATIBLE) is reported for a person to uninstall by hand.
+# An older APK is installed as a downgrade (`pm install -r -d`, the rollback from a bad build,
+# 2026-12-01), and the plan and result say "downgrade"; a headset that refuses it
+# (INSTALL_FAILED_VERSION_DOWNGRADE) is reported, never uninstalled: an uninstall deletes the
+# app's files, where unsealed takes live.
 # Logs: ~/p3/tmp/install-fleet/<timestamp>/<target>.log. Exit 1 when any target failed or was
 # unreachable.
 set -euo pipefail
@@ -37,7 +41,7 @@ while [ $# -gt 0 ]; do
     --keep-awake) keep_awake=1 ;;
     --dry-run) dry_run=1 ;;
     --discover) discover=${2:?--discover needs a CIDR, e.g. 192.168.29.0/24}; shift ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) if [ -z "$apk" ]; then apk=$1; else targets+=("$1"); fi ;;
   esac
@@ -117,11 +121,13 @@ one() {
   before=${before:-none}
   after=$before
   if [ "$before" = "$want" ]; then finish "up to date"; return; fi
+  move=install
+  [[ $before =~ ^[0-9]+$ ]] && [ "$want" -lt "$before" ] && move=downgrade
   pid=$(a shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)
   if [ "$dry_run" = 1 ]; then
     if [ -n "$pid" ] && [ "$stop" = 0 ]; then finish "running, would skip (pass --stop)"
-    elif [ -n "$pid" ]; then finish "would push and check the APK, stop, install $before -> $want, relaunch"
-    else finish "would install $before -> $want"; fi
+    elif [ -n "$pid" ]; then finish "would push and check the APK, stop, $move $before -> $want, relaunch"
+    else finish "would $move $before -> $want"; fi
     return
   fi
   if [ -n "$pid" ] && [ "$stop" = 0 ]; then finish "running, skipped (pass --stop)"; return; fi
@@ -154,12 +160,14 @@ if [ -n \"\$f\" ]; then echo \$(( \$(date +%s) - \$(stat -c %Y \"\$f\") )); else
     a shell am force-stop "$pkg" >>"$log" 2>&1
     say "force-stopped $pkg (pid $pid)"
   fi
-  say "installing $before -> $want from $staged"
-  out=$(a shell pm install -r "$staged" 2>&1 | tr -d '\r' || true)
+  say "$move $before -> $want from $staged"
+  # -d lets an older versionCode replace a newer one; an upgrade ignores it.
+  out=$(a shell pm install -r -d "$staged" 2>&1 | tr -d '\r' || true)
   echo "$out" >>"$log"
   if ! grep -q Success <<<"$out"; then
     case "$out" in
       *INSTALL_FAILED_UPDATE_INCOMPATIBLE*) finish "failed: signer differs, needs uninstall by a person$(relaunch)" ;;
+      *INSTALL_FAILED_VERSION_DOWNGRADE*) finish "failed: the headset refused the downgrade $before -> $want; never uninstall (it deletes unsealed takes), ask a person$(relaunch)" ;;
       *) finish "failed: install: $(tail -n 1 <<<"$out")$(relaunch)" ;;
     esac
     return
@@ -174,8 +182,9 @@ if [ -n \"\$f\" ]; then echo \$(( \$(date +%s) - \$(stat -c %Y \"\$f\") )); else
     "$root/scripts/provision-headset.sh" --keep-awake --no-wifi "$t" >>"$log" 2>&1 \
       || { finish "failed: provision-headset.sh exit $? (see log)$(relaunch)"; return; }
   fi
-  if [ -z "$pid" ]; then finish updated; return; fi
-  finish "updated$(relaunch)"
+  done_word=updated; [ "$move" = downgrade ] && done_word=downgraded
+  if [ -z "$pid" ]; then finish "$done_word"; return; fi
+  finish "$done_word$(relaunch)"
 }
 
 # The app this script stopped runs again, whatever happened after the stop (a failed install or
