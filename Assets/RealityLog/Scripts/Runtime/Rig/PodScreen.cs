@@ -203,7 +203,7 @@ namespace RealityLog.Rig
         public bool StartBlocked { get; set; }
         /// <summary>
         /// What a start may meet but is not refused for, checked before Start: each controller
-        /// tracked, connected and charged, the display at 90 Hz, room for the episode, and episodes
+        /// tracked, connected and charged, the display at the capture rate (72 Hz), room for the episode, and episodes
         /// held by unfinished attempts. Empty while recording.
         /// </summary>
         public List<PodBlocker> Warnings { get; } = new();
@@ -532,8 +532,12 @@ namespace RealityLog.Rig
 
         /// <summary>A controller below this charge warns before a start.</summary>
         public const int ControllerLowPercent = 15;
-        /// <summary>The display rate the head cameras pair at (CaptureDisplayRate).</summary>
-        public const double CaptureHz = 90;
+        /// <summary>
+        /// The display rate the capture runs at, the one value: CaptureDisplayRate requests it and
+        /// sx-tooling headset-lan keep locks it (debug.oculus.refreshRate, RATE_LOCK_HZ); the three move
+        /// together. 72 Hz, the owner's choice on 2026-12-02 (pinned, every mode gives a clean lattice).
+        /// </summary>
+        public const double CaptureHz = 72;
 
         /// <summary>
         /// The warn-level checks before Start, each a notice: the controllers (the app's
