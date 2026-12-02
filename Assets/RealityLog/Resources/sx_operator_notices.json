@@ -53,6 +53,7 @@
     "seal_video_gap": {
       "support_code": 3101,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording not kept: the {side} {camera} camera skipped frames",
       "still_fine": "The rig and your earlier recordings are fine.",
       "action": "Record it again. If it happens twice in a row, call a technician."
@@ -60,13 +61,15 @@
     "seal_controller_frozen": {
       "support_code": 3102,
       "who": "collector",
-      "headline": "Last recording not kept: the {side} controller stopped tracking",
+      "cause": "procedure",
+      "headline": "Last recording: the {side} controller stopped tracking",
       "still_fine": "The cameras and grippers recorded fine.",
       "action": "Keep both controllers awake and in view of the headset, then record again."
     },
     "seal_head_cameras_out_of_step": {
       "support_code": 3103,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording not kept: the head cameras fell out of step",
       "still_fine": "The wrist cameras and grippers recorded fine.",
       "action": "Restart the app so the display runs at 90 Hz, then record again."
@@ -74,6 +77,7 @@
     "seal_gripper_timing": {
       "support_code": 3104,
       "who": "technician",
+      "cause": "device",
       "headline": "Last recording not kept: the {side} gripper sensor's timing was off",
       "still_fine": "The cameras recorded fine.",
       "action": "Record again. If it repeats, a technician checks the {side} gripper sensor."
@@ -81,6 +85,7 @@
     "seal_clock_coverage": {
       "support_code": 3105,
       "who": "technician",
+      "cause": "device",
       "headline": "Last recording not kept: the headset's tracking clock had gaps",
       "still_fine": "The rig is fine.",
       "action": "Record again. If it repeats, call a technician."
@@ -88,6 +93,7 @@
     "seal_device_info_missing": {
       "support_code": 3106,
       "who": "technician",
+      "cause": "device",
       "headline": "Last recording not kept: the headset's camera details were missing",
       "still_fine": "The rig is fine.",
       "action": "Restart the app and record again. If it repeats, call a technician."
@@ -95,6 +101,7 @@
     "seal_raw_files_removed": {
       "support_code": 3197,
       "who": "technician",
+      "cause": "device",
       "headline": "Recording not kept: its raw files were removed from the headset",
       "still_fine": "The rig and your other recordings are fine.",
       "action": "Nothing to record again here. A technician can clear it from the headset."
@@ -102,6 +109,7 @@
     "seal_quality": {
       "support_code": 3107,
       "who": "technician",
+      "cause": "processing",
       "headline": "Last recording not kept: it did not pass the quality check",
       "still_fine": "The rig is fine.",
       "action": "Record again. If it repeats, call a technician."
@@ -109,6 +117,7 @@
     "seal_held": {
       "support_code": 3196,
       "who": "technician",
+      "cause": "processing",
       "headline": "A recording is waiting: sealing it stopped the same way three times",
       "still_fine": "Its recorded files are kept, and you can keep recording.",
       "action": "Tell a technician (code {code}). The next app update seals it again."
@@ -116,6 +125,7 @@
     "seal_awaiting_jaw_solve": {
       "support_code": 3179,
       "who": "collector",
+      "cause": "processing",
       "headline": "A take waits for its grip to be worked out from the wrist camera",
       "still_fine": "Its files are kept on this headset, and you can keep recording.",
       "action": "Nothing to do now: it uploads once its grip is worked out."
@@ -123,6 +133,7 @@
     "head_camera_failed": {
       "support_code": 3185,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording stopped: the {side} head camera failed",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Restart the app, then record again. If it happens twice in a row, call a technician."
@@ -130,6 +141,7 @@
     "video_behind": {
       "support_code": 3111,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording stopped: the {side} wrist camera video could not keep up",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Let the headset cool for a few minutes, then record again. If it repeats, call a technician."
@@ -137,6 +149,7 @@
     "gripper_link_lost": {
       "support_code": 3112,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording stopped: the {side} gripper sensor lost its connection",
       "still_fine": "The cameras and controllers are fine.",
       "action": "Reseat the {side} gripper sensor's cable at the hub, then press Check.",
@@ -145,6 +158,7 @@
     "gripper_sensor_silent": {
       "support_code": 3198,
       "who": "collector",
+      "cause": "device",
       "headline": "The {side} gripper sensor keeps stopping",
       "still_fine": "The cameras and the other gripper are fine.",
       "action": "Reseat the {side} gripper sensor's cable at the sensor and at the hub, then press Check. If it stops again, call a technician to replace the cable.",
@@ -153,6 +167,7 @@
     "gripper_link_error": {
       "support_code": 3129,
       "who": "collector",
+      "cause": "device",
       "headline": "The {side} gripper's USB link failed",
       "still_fine": "The cameras and the other gripper are fine.",
       "action": "Reseat the {side} gripper's cable at the hub (and the hub's lead), then press Check. If it fails again, call a technician.",
@@ -161,6 +176,7 @@
     "device_disconnected": {
       "support_code": 3113,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording stopped: the {side} {part} came unplugged",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Plug it back in firmly at the hub, then press Check.",
@@ -169,6 +185,7 @@
     "usb_bandwidth": {
       "support_code": 3114,
       "who": "technician",
+      "cause": "device",
       "headline": "The USB hub ran out of bandwidth",
       "still_fine": "The devices themselves are fine.",
       "action": "Put both wrist cameras on one powered hub, then press Check.",
@@ -177,6 +194,7 @@
     "camera_memory": {
       "support_code": 3116,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording stopped: the headset ran out of memory for the {side} wrist camera",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Record again. If it happens twice in a row, restart the app and call a technician."
@@ -184,6 +202,7 @@
     "recording_interrupted": {
       "support_code": 3115,
       "who": "collector",
+      "cause": "device",
       "headline": "Last recording stopped: the app closed while recording",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Keep the app open while you record."
@@ -191,6 +210,7 @@
     "device_missing": {
       "support_code": 3121,
       "who": "collector",
+      "cause": "device",
       "headline": "The {side} {part} is not plugged in",
       "still_fine": "The other devices are ready.",
       "action": "Plug it into the hub, then press Check.",
@@ -199,6 +219,7 @@
     "device_silent": {
       "support_code": 3122,
       "who": "collector",
+      "cause": "device",
       "headline": "The {side} {part} sends nothing",
       "still_fine": "The other devices are ready.",
       "action": "Replug it, then press Check.",
@@ -207,6 +228,7 @@
     "usb_other_app": {
       "support_code": 3123,
       "who": "collector",
+      "cause": "device",
       "headline": "Another app holds the {side} {part}",
       "still_fine": "The device itself is fine.",
       "action": "Replug it and choose OpenQuestCapture when Android asks.",
@@ -215,6 +237,7 @@
     "usb_permission": {
       "support_code": 3124,
       "who": "collector",
+      "cause": "device",
       "headline": "A rig device is waiting for USB access",
       "still_fine": "The other devices are fine.",
       "action": "Choose OpenQuestCapture when Android asks. If no prompt shows, replug the device."
@@ -222,6 +245,7 @@
     "rig_check_failed": {
       "support_code": 3125,
       "who": "collector",
+      "cause": "device",
       "headline": "The rig's devices did not pass the check",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Press Check and fix the device it names.",
@@ -230,6 +254,7 @@
     "library_missing": {
       "support_code": 3126,
       "who": "technician",
+      "cause": "device",
       "headline": "This app version cannot run the rig",
       "still_fine": "Your earlier recordings are safe.",
       "action": "A technician installs an approved version."
@@ -237,6 +262,7 @@
     "rig_open_failed": {
       "support_code": 3127,
       "who": "technician",
+      "cause": "device",
       "headline": "The rig did not start",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Restart the app. If it repeats, call a technician."
@@ -244,6 +270,7 @@
     "app_paused": {
       "support_code": 3128,
       "who": "collector",
+      "cause": "procedure",
       "headline": "The app was paused",
       "still_fine": "Nothing was recorded or lost.",
       "action": "Put the headset on, keep the app open, then start again."
@@ -251,6 +278,7 @@
     "not_enrolled": {
       "support_code": 3133,
       "who": "floor_manager",
+      "cause": "floor",
       "headline": "This headset is not set up as a rig",
       "still_fine": "It records nothing until it is set up. Your earlier recordings are safe.",
       "action": "Scan the setup QR code from the Console, then start again."
@@ -258,6 +286,7 @@
     "no_task": {
       "support_code": 3134,
       "who": "floor_manager",
+      "cause": "floor",
       "headline": "No task is assigned to this rig",
       "still_fine": "Your earlier recordings are safe.",
       "action": "The task technician puts a task on this rig's table."
@@ -265,6 +294,7 @@
     "no_episodes": {
       "support_code": 3135,
       "who": "floor_manager",
+      "cause": "floor",
       "headline": "Nothing left to record in this task",
       "still_fine": "Everything recorded so far counts.",
       "action": "The task technician adds hours in the Console or puts a new task on this rig's table."
@@ -272,6 +302,7 @@
     "build_not_accepted": {
       "support_code": 3137,
       "who": "floor_manager",
+      "cause": "floor",
       "headline": "App version not approved",
       "still_fine": "The rig is fine.",
       "action": "The shift technician approves the trial in the Console, or installs an approved version."
@@ -279,6 +310,7 @@
     "rig_registration_changed": {
       "support_code": 3138,
       "who": "technician",
+      "cause": "device",
       "headline": "The rig's registration changed",
       "still_fine": "Your earlier recordings are safe.",
       "action": "A technician runs setup again from the Console."
@@ -286,6 +318,7 @@
     "rig_devices_unregistered": {
       "support_code": 3191,
       "who": "technician",
+      "cause": "device",
       "headline": "A {part} attached is not registered to any rig",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Attach the registered one, or a technician registers it in the Console."
@@ -293,6 +326,7 @@
     "rig_devices_mixed": {
       "support_code": 3190,
       "who": "collector",
+      "cause": "procedure",
       "headline": "The attached devices are from different rigs: {rigs}",
       "still_fine": "Each device is registered.",
       "action": "Attach the four devices of one rig, then press Check.",
@@ -301,6 +335,7 @@
     "rig_devices_incomplete": {
       "support_code": 3189,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Rig {rig} is missing its {side} {part}",
       "still_fine": "The attached devices are rig {rig}'s.",
       "action": "Attach its {side} {part}, then press Check.",
@@ -309,6 +344,7 @@
     "rig_swap_while_recording": {
       "support_code": 3192,
       "who": "collector",
+      "cause": "procedure",
       "headline": "This shift is recording on rig {rig}; the attached devices are rig {attached}",
       "still_fine": "The recording in progress stays on rig {rig}.",
       "action": "Stop the recording, then press Check to switch to rig {attached}."
@@ -316,6 +352,7 @@
     "readiness_clock": {
       "support_code": 3139,
       "who": "collector",
+      "cause": "device",
       "headline": "The headset's clock is not synced",
       "still_fine": "The rig is fine.",
       "action": "Connect the headset to the floor Wi-Fi. The clock syncs by itself."
@@ -323,6 +360,7 @@
     "readiness_power": {
       "support_code": 3140,
       "who": "collector",
+      "cause": "device",
       "headline": "The headset battery is too low to record",
       "still_fine": "The rig is fine.",
       "action": "Plug the headset in to charge."
@@ -330,6 +368,7 @@
     "readiness_network": {
       "support_code": 3141,
       "who": "collector",
+      "cause": "connection",
       "headline": "The headset is not on the network",
       "still_fine": "The rig is fine.",
       "action": "Connect the headset to the floor Wi-Fi."
@@ -337,6 +376,7 @@
     "readiness_heartbeat": {
       "support_code": 3142,
       "who": "collector",
+      "cause": "connection",
       "headline": "The Factory has not heard this headset recently",
       "still_fine": "The rig is fine.",
       "action": "Keep the app open and the headset on Wi-Fi."
@@ -344,6 +384,7 @@
     "readiness_storage": {
       "support_code": 3143,
       "who": "collector",
+      "cause": "device",
       "headline": "The headset is short of space",
       "still_fine": "Delivered recordings free space by themselves.",
       "action": "Keep the headset on Wi-Fi so uploads finish."
@@ -351,6 +392,7 @@
     "readiness_devices": {
       "support_code": 3144,
       "who": "collector",
+      "cause": "device",
       "headline": "The rig's devices have not passed a check",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Press Check.",
@@ -359,6 +401,7 @@
     "readiness_rig": {
       "support_code": 3145,
       "who": "technician",
+      "cause": "device",
       "headline": "This rig has no registered hardware",
       "still_fine": "Your earlier recordings are safe.",
       "action": "A technician registers the hardware for this rig in the Console."
@@ -366,6 +409,7 @@
     "readiness_task": {
       "support_code": 3146,
       "who": "floor_manager",
+      "cause": "floor",
       "headline": "This rig's task is not ready to record",
       "still_fine": "Your earlier recordings are safe.",
       "action": "The task technician checks the task's setup."
@@ -373,6 +417,7 @@
     "readiness_operator": {
       "support_code": 3130,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Check in first",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Open sx on your phone and check in, or ask a shift technician to check you in here.",
@@ -381,6 +426,7 @@
     "scan_table": {
       "support_code": 3131,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Scan your table first",
       "still_fine": "Your earlier recordings are safe.",
       "action": "On your phone: My rig, Scan your table",
@@ -394,6 +440,7 @@
     "readiness_other": {
       "support_code": 3147,
       "who": "technician",
+      "cause": "floor",
       "headline": "A Factory check is failing",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Call a technician. The Console names the check."
@@ -401,6 +448,7 @@
     "storage_low": {
       "support_code": 3148,
       "who": "collector",
+      "cause": "device",
       "headline": "Not enough space: {free_gb} GB free, {needed_gb} GB needed for the next recording",
       "still_fine": "Recordings waiting to upload free space once delivered.",
       "action": "Keep the headset on Wi-Fi so uploads finish, or delete exported recordings."
@@ -408,6 +456,7 @@
     "storage_low_backlog": {
       "support_code": 3149,
       "who": "collector",
+      "cause": "device",
       "headline": "Not enough space: {free_gb} GB free, {needed_gb} GB needed ({next_gb} GB for the next recording, {backlog_gb} GB still to seal)",
       "still_fine": "Recordings waiting to upload free space once delivered.",
       "action": "Keep the headset on Wi-Fi and idle so the seals finish and uploads free space, or delete exported recordings."
@@ -415,6 +464,7 @@
     "factory_unanswered": {
       "support_code": 3150,
       "who": "collector",
+      "cause": "connection",
       "headline": "The Factory did not answer, and this shift's table is not confirmed yet. Nothing was recorded.",
       "still_fine": "Your earlier recordings are safe. Once one start is confirmed, the rest of the shift starts without the Factory.",
       "action": "Press Start again in a minute. If it fails three times, call a technician.",
@@ -427,6 +477,7 @@
     "factory_confirming": {
       "support_code": 3132,
       "who": "collector",
+      "cause": "connection",
       "headline": "Confirming this shift's table with the Factory",
       "still_fine": "Nothing is lost. Recording starts by itself once it answers.",
       "action": "Wait a few seconds. Keep the headset on Wi-Fi.",
@@ -439,6 +490,7 @@
     "rig_cannot_start": {
       "support_code": 3136,
       "who": "technician",
+      "cause": "connection",
       "headline": "This rig cannot start: the Factory has not answered for 2 minutes. Nothing was recorded.",
       "still_fine": "Your earlier recordings are safe. A technician has been told.",
       "action": "Wait for the technician, or press Start again once the Wi-Fi is back.",
@@ -451,6 +503,7 @@
     "factory_unheard_local": {
       "support_code": 3151,
       "who": "collector",
+      "cause": "connection",
       "headline": "The Factory is not answering. Recording continues on the headset.",
       "still_fine": "This rig's table and task were confirmed this shift. Takes are kept and sent when it reconnects.",
       "action": "Keep working.",
@@ -463,6 +516,7 @@
     "factory_unheard": {
       "support_code": 3152,
       "who": "collector",
+      "cause": "connection",
       "headline": "The Factory is not answering",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Check the headset's Wi-Fi, then start again."
@@ -470,6 +524,7 @@
     "collection_unfinished": {
       "support_code": 3153,
       "who": "floor_manager",
+      "cause": "floor",
       "headline": "A collection cannot finish yet",
       "still_fine": "You can keep recording.",
       "action": "The shift technician checks it in the Console."
@@ -477,6 +532,7 @@
     "controller_not_tracked": {
       "support_code": 3171,
       "who": "collector",
+      "cause": "procedure",
       "headline": "The {side} controller is not tracked",
       "still_fine": "You can still start.",
       "action": "Pick it up or press a button to wake it."
@@ -484,6 +540,7 @@
     "controller_disconnected": {
       "support_code": 3172,
       "who": "collector",
+      "cause": "device",
       "headline": "The {side} controller is not connected",
       "still_fine": "You can still start.",
       "action": "Hold its Meta button to turn it on."
@@ -491,6 +548,7 @@
     "controller_battery_low": {
       "support_code": 3173,
       "who": "collector",
+      "cause": "device",
       "headline": "The {side} controller is at {percent}%",
       "still_fine": "You can still start.",
       "action": "Swap its battery before the next recording."
@@ -498,6 +556,7 @@
     "display_rate": {
       "support_code": 3174,
       "who": "collector",
+      "cause": "device",
       "headline": "The display runs at {hz} Hz, not 90 Hz",
       "still_fine": "You can still start.",
       "action": "Restart the app so it sets 90 Hz. At this rate the head cameras fall out of step."
@@ -505,6 +564,7 @@
     "storage_tight": {
       "support_code": 3175,
       "who": "collector",
+      "cause": "device",
       "headline": "Space is tight: {free_gb} GB free, {needed_gb} GB needed for the next recording",
       "still_fine": "Recordings waiting to upload free space once delivered.",
       "action": "Keep the headset on Wi-Fi so uploads finish."
@@ -512,6 +572,7 @@
     "storage_tight_backlog": {
       "support_code": 3176,
       "who": "collector",
+      "cause": "device",
       "headline": "Space is tight: {free_gb} GB free, {needed_gb} GB needed ({next_gb} GB for the next recording, {backlog_gb} GB still to seal)",
       "still_fine": "Recordings waiting to upload free space once delivered.",
       "action": "Keep the headset on Wi-Fi and idle so the seals finish and uploads free space."
@@ -519,6 +580,7 @@
     "upload_backlog": {
       "support_code": 3100,
       "who": "collector",
+      "cause": "connection",
       "headline": "{gb} GB of recordings are waiting to upload",
       "still_fine": "Nothing is lost while they wait; they go up while the headset is on Wi-Fi and idle.",
       "action": "Keep the headset on and on Wi-Fi until the Rig card says all delivered. Do not switch it off at the end of the shift while recordings are waiting."
@@ -526,6 +588,7 @@
     "slots_held": {
       "support_code": 3177,
       "who": "floor_manager",
+      "cause": "floor",
       "headline": "Recordings are held by attempts awaiting review",
       "still_fine": "They count once reviewed.",
       "action": "The shift technician reviews them in the Console."
@@ -533,6 +596,7 @@
     "seal_body_tracking_gap": {
       "support_code": 3193,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Last recording not kept: body tracking dropped out",
       "still_fine": "The cameras and grippers recorded fine.",
       "action": "Face forward with your shoulders and arms in view of the headset, then record again. If it repeats, restart the capture app."
@@ -540,6 +604,7 @@
     "seal_head_tracking_gap": {
       "support_code": 3195,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Last recording not kept: head tracking paused",
       "still_fine": "The cameras and grippers recorded fine.",
       "action": "Record again. If it repeats, restart the capture app."
@@ -547,6 +612,7 @@
     "seal_controller_tracking_gap": {
       "support_code": 3194,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Last recording not kept: the {side} controller's tracking dropped out",
       "still_fine": "The cameras and grippers recorded fine.",
       "action": "Keep both controllers in view of the headset, then record again."
@@ -554,6 +620,7 @@
     "controllers_not_in_hand": {
       "support_code": 3182,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Controllers not in hand",
       "still_fine": "Nothing was recorded.",
       "action": "Pick up both grippers, then start again."
@@ -561,6 +628,7 @@
     "controllers_wrong_side": {
       "support_code": 3183,
       "who": "collector",
+      "cause": "procedure",
       "headline": "The grippers are on the wrong sides",
       "still_fine": "Nothing was recorded.",
       "action": "Hold the left gripper on your left and the right gripper on your right, then start again."
@@ -568,6 +636,7 @@
     "body_tracking_unavailable": {
       "support_code": 3180,
       "who": "collector",
+      "cause": "procedure",
       "headline": "Body tracking cannot place you",
       "still_fine": "Nothing was recorded.",
       "action": "Stand facing forward with the grippers in hand and wait for tracking, then start again. If it persists, call a technician."
@@ -575,6 +644,7 @@
     "head_tracking_stopped": {
       "support_code": 3186,
       "who": "collector",
+      "cause": "device",
       "headline": "Head tracking stopped on the headset",
       "still_fine": "Nothing was recorded.",
       "action": "Restart the capture app or reboot the headset, then start again."
@@ -582,6 +652,7 @@
     "controller_lost": {
       "support_code": 3181,
       "who": "collector",
+      "cause": "procedure",
       "headline": "The {side} controller is out of hand",
       "still_fine": "Recording continues; its poses are frozen until it is back.",
       "action": "Wake it and hold it."
@@ -589,6 +660,7 @@
     "recording_limit_near": {
       "support_code": 3187,
       "who": "collector",
+      "cause": "procedure",
       "headline": "This take stops in {left} min, at the {minutes}-minute limit",
       "still_fine": "It is kept and sealed as usual when it stops.",
       "action": "Finish the step you are on, then start a new take to continue."
@@ -596,6 +668,7 @@
     "recording_limit_reached": {
       "support_code": 3188,
       "who": "collector",
+      "cause": "procedure",
       "headline": "This take reached the {minutes}-minute limit and was stopped",
       "still_fine": "It was kept and is sealed as usual.",
       "action": "Start a new one to continue."
@@ -603,6 +676,7 @@
     "storage_stopped_take": {
       "support_code": 3158,
       "who": "technician",
+      "cause": "device",
       "headline": "The headset's disk is almost full: this take was stopped to keep it ({free_gb} GB free)",
       "still_fine": "It was kept and is sealed as usual.",
       "action": "Ask the shift technician to swap the headset. Never delete takes or wipe the headset.",
@@ -615,6 +689,7 @@
     "gripper_records_without_sensor": {
       "support_code": 3178,
       "who": "collector",
+      "cause": "device",
       "headline": "The {side} gripper is recording without its sensor",
       "still_fine": "Keep working: the take is kept, and its grip is worked out later from the wrist camera.",
       "action": "Start and stop with the menu button. Between takes, reseat the {side} gripper sensor's cable at the sensor and at the hub. If it keeps stopping, call a technician to replace the cable."
@@ -622,6 +697,7 @@
     "gripper_switch_mismatch": {
       "support_code": 3184,
       "who": "technician",
+      "cause": "device",
       "headline": "The {side} gripper sensor names the wrong side",
       "still_fine": "The menu button still starts and stops recording.",
       "action": "Tell a technician: the gripper's start button works only when its sensor is set to its own side."
@@ -629,6 +705,7 @@
     "headset_draining_on_charger": {
       "support_code": 3156,
       "who": "collector",
+      "cause": "device",
       "headline": "The headset lost {points}% in {minutes} min while plugged in",
       "still_fine": "You can keep recording for now.",
       "action": "Check the charger and its cable: pushed fully in at the wall and at the rig, and the rig's own wall charger, not a phone charger or a laptop port. If it keeps falling, tell the shift technician to swap the charger or the cable."
@@ -636,13 +713,41 @@
     "headset_hot": {
       "support_code": 3157,
       "who": "collector",
+      "cause": "device",
       "headline": "The headset is hot",
       "still_fine": "Your recordings are kept; sealing waits until it cools.",
       "action": "Between takes, set it down in the shade with its vents uncovered, away from a window, a lamp or a warm charger. If it stays hot, tell the shift technician."
     },
+    "outside_shift": {
+      "support_code": 3159,
+      "who": "collector",
+      "cause": "procedure",
+      "headline": "Your shift ended at {end}",
+      "still_fine": "Your recordings are kept.",
+      "action": "Ask for an extra shift in the sx app. A shift technician approves it while the floor has room.",
+      "hi": {
+        "headline": "आपकी शिफ़्ट {end} बजे ख़त्म हो गई",
+        "still_fine": "आपकी रिकॉर्डिंग सुरक्षित हैं।",
+        "action": "sx ऐप में एक्स्ट्रा शिफ़्ट माँगें। फ़्लोर पर जगह होने पर शिफ़्ट टेक्नीशियन इसे मंज़ूर करता है।"
+      }
+    },
+    "outside_shift_none": {
+      "support_code": 3160,
+      "who": "collector",
+      "cause": "procedure",
+      "headline": "You have no shift now",
+      "still_fine": "Your recordings are kept.",
+      "action": "Ask for an extra shift in the sx app. A shift technician approves it while the floor has room.",
+      "hi": {
+        "headline": "अभी आपकी कोई शिफ़्ट नहीं है",
+        "still_fine": "आपकी रिकॉर्डिंग सुरक्षित हैं।",
+        "action": "sx ऐप में एक्स्ट्रा शिफ़्ट माँगें। फ़्लोर पर जगह होने पर शिफ़्ट टेक्नीशियन इसे मंज़ूर करता है।"
+      }
+    },
     "unknown": {
       "support_code": 3199,
       "who": "technician",
+      "cause": "device",
       "headline": "Recording failed",
       "still_fine": "Your earlier recordings are safe.",
       "action": "Share this error code with a technician."
