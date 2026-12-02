@@ -197,6 +197,12 @@ namespace RealityLog.UI
                     continue;
                 try
                 {
+                    // Kept data, not a take: the recording was sealed and its media removed,
+                    // and only the sidecars custody keeps until a sealed file carries them
+                    // remain (imu.csv, 2026-12-02, sx #6149). Listed, it read "Video file missing"
+                    // (sx #6191 made the same change in the sx capture app).
+                    if (HoldsOnlyKeptSidecars(dirPath))
+                        continue;
                     var info = new DirectoryInfo(dirPath);
                     result.Add(new RecordingInfo
                     {
@@ -217,6 +223,18 @@ namespace RealityLog.UI
 
             // Sort by creation time, newest first
             return result.OrderByDescending(r => r.CreationTime).ToList();
+        }
+
+        /// <summary>The files the headset keeps after a sealed take's media is removed, until
+        /// the sealed file is proven to carry them (`sx-rig-runtime` custody, `IMU_CSV`).</summary>
+        private static readonly HashSet<string> KeptSidecars = new HashSet<string>(StringComparer.Ordinal) { "imu.csv" };
+
+        /// <summary>Whether <paramref name="dirPath"/> holds files, and every one of them is a
+        /// kept sidecar: what custody leaves of a sealed take, never a recording to list.</summary>
+        internal static bool HoldsOnlyKeptSidecars(string dirPath)
+        {
+            var files = Directory.GetFiles(dirPath, "*", SearchOption.AllDirectories);
+            return files.Length > 0 && files.All(file => KeptSidecars.Contains(Path.GetFileName(file)));
         }
 
         /// <summary>
