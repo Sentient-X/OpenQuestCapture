@@ -168,6 +168,9 @@ namespace RealityLog.Rig
         private string? reservedSession;
         private string? armedSession;
         private string? episodeReceiptJson;
+        // The session whose episode wrote episodeReceiptJson: a stop for any other session
+        // (a start refused before the rig armed) has no receipt and must not get this one.
+        private string? episodeReceiptSession;
         private volatile RigRefusal? lastRefusal;
         private readonly RigStatusSnapshot parsedStatus = new();
         // sx_rig_status may wait up to 50 ms, so it is polled off the main thread.
@@ -689,6 +692,7 @@ namespace RealityLog.Rig
                     if (result.start != null)
                     {
                         episodeReceiptJson = null;
+                        episodeReceiptSession = null;
                         episodeActive = true;
                         armedSession = sessionName;
                         activeEpisodeId = sessionName;
@@ -1051,10 +1055,14 @@ namespace RealityLog.Rig
         /// <summary>
         /// Stops the rig's episode and returns its stop receipt (a JSON object: the library's
         /// <c>{"outcome": ...}</c>, or <c>{"error": {...}}</c> when the stop call itself failed),
-        /// or null when no rig episode ran. Bounded 5 s. Any thread. Idempotent: a second call
-        /// for the same episode returns the same receipt. Never throws.
+        /// or null when no rig episode ran on <paramref name="sessionName"/>. Bounded 5 s. Any
+        /// thread. Idempotent: a second call for the same session returns the same receipt. A
+        /// start refused before the rig armed (factory_unanswered, rig_start_failed, a controller
+        /// check) stops a session no episode ran on, so it gets null, never the previous take's
+        /// receipt (Rig 4, 2026-12-03: 60 refused raw folders carried their predecessor's
+        /// rig_stop_receipt.json). Never throws.
         /// </summary>
-        public string? StopEpisode()
+        public string? StopEpisode(string? sessionName)
         {
             lock (episodeLock)
             {
@@ -1062,7 +1070,7 @@ namespace RealityLog.Rig
                 // reservation it made is cancelled, and an episode it armed is stopped.
                 while (rigWork != null) System.Threading.Monitor.Wait(episodeLock);
                 reservedSession = null; // a stop before the rig armed cancels the arming
-                if (!episodeActive) return episodeReceiptJson;
+                if (!episodeActive) return episodeReceiptSession == sessionName ? episodeReceiptJson : null;
                 ClaimRigLocked("stop");
             }
             string receipt;
@@ -1080,6 +1088,7 @@ namespace RealityLog.Rig
             lock (episodeLock)
             {
                 episodeReceiptJson = receipt;
+                episodeReceiptSession = armedSession;
                 episodeActive = false;
                 armedSession = null;
                 activeEpisodeId = null;
@@ -2104,7 +2113,7 @@ namespace RealityLog.Rig
             {
                 try
                 {
-                    StopEpisode();
+                    StopEpisode(null);
                 }
                 finally
                 {
