@@ -22,11 +22,31 @@ namespace RealityLog.Camera
     /// said once and retried only every <see cref="RefusedRetrySeconds"/>; a recording in progress
     /// is never touched, and the rate read at its start is logged beside the session, so a take that
     /// ran at 72 Hz says so. <see cref="HeldHz"/> and <see cref="Refused"/> are for the status.
+    ///
+    /// This is a request, not a lock: the system shell overrides it while its own panels are up
+    /// (Rig 16 sat at 72 Hz on 2026-12-02 with this asking every minute). What hurts is the change:
+    /// with display sync on, a change of rate makes the tracking service re-apply the colour cameras'
+    /// mux mode (display-synced, mux 2), and the 36 Hz lattice above is that switched state. On the
+    /// bench Quest 3S (2026-12-02, this pipeline under floor-like CPU load) 6 of 18 changes were
+    /// followed within 1-2 s by one eye delivering nothing for 1.00-1.03 s, the 1 s head-video stall,
+    /// and pairing fell to 79 % while switched. With <c>debug.oculus.refreshRate</c> pinned there was
+    /// no mux change and every panel mode, 72 to 120 Hz, gave the same clean 50 Hz lattice. Only an adb
+    /// shell may set that property and a reboot clears it, so the floor PC's <c>headset-lan keep</c>
+    /// sets it on every Quest between takes (90 Hz, its one constant, until 72 is validated under
+    /// load; then <see cref="CaptureHz"/> follows it). With it held the rate reads
+    /// <see cref="CaptureHz"/> at every check and this sets nothing; the idle request stays as the
+    /// fallback for a headset the floor PC does not reach. During a take the rate is read every
+    /// <see cref="RecordingCheckSeconds"/> and a change is logged with its time into the take, so a
+    /// stall that follows one says so (<see cref="SinceChange"/>).
     /// </summary>
     public class CaptureDisplayRate : MonoBehaviour
     {
         public const float CaptureHz = 90f;
         private const float CheckSeconds = 5f;
+        /// <summary>How often the rate is read while a take records (a property read, no set).</summary>
+        public const float RecordingCheckSeconds = 0.5f;
+        /// <summary>A head-video stall this soon after a change of rate is said to follow it.</summary>
+        public const float ChangeWindowSeconds = 6f;
         /// <summary>Consecutive sets the system did not hold before the app stops hammering it.</summary>
         public const int MaxRefusals = 3;
         /// <summary>Once refused, a set is tried again this often while idle.</summary>
@@ -44,6 +64,25 @@ namespace RealityLog.Camera
         /// <summary>True once the system refused to hold <see cref="CaptureHz"/> <see cref="MaxRefusals"/> times in a row.</summary>
         public static bool Refused { get; private set; }
 
+        // The last change of rate this saw (realtimeSinceStartup), and from what to what.
+        private static float lastChangeAt = float.NegativeInfinity;
+        private static float lastChangeFrom;
+        private static float lastChangeTo;
+        // When the current take started (realtimeSinceStartup); NaN between takes.
+        private float takeStartedAt = float.NaN;
+
+        /// <summary>
+        /// "; 2.8 s after the display changed 90 -> 72 Hz" when the rate changed within
+        /// <see cref="ChangeWindowSeconds"/>, else "": appended to a head-video stall's log line.
+        /// </summary>
+        public static string SinceChange()
+        {
+            var ago = Time.realtimeSinceStartup - lastChangeAt;
+            return ago <= ChangeWindowSeconds
+                ? $"; {ago:F1} s after the display changed {lastChangeFrom:F0} -> {lastChangeTo:F0} Hz"
+                : "";
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {
@@ -54,9 +93,19 @@ namespace RealityLog.Camera
 
         private void Update()
         {
-            if (Time.unscaledTime - lastCheck < CheckSeconds) return;
+            recordingManager ??= FindFirstObjectByType<RecordingManager>();
+            var recording = recordingManager != null && recordingManager.IsRecording;
+            if (recording != !float.IsNaN(takeStartedAt))
+            {
+                takeStartedAt = recording ? Time.realtimeSinceStartup : float.NaN;
+            }
+            if (Time.unscaledTime - lastCheck < (recording ? RecordingCheckSeconds : CheckSeconds)) return;
             lastCheck = Time.unscaledTime;
             var current = OVRPlugin.systemDisplayFrequency;
+            if (HeldHz > 0f && current > 0f && !Mathf.Approximately(current, HeldHz))
+            {
+                Changed(HeldHz, current);
+            }
             HeldHz = current;
             if (Mathf.Approximately(current, CaptureHz))
             {
@@ -69,8 +118,7 @@ namespace RealityLog.Camera
                 Refused = false;
                 return;
             }
-            recordingManager ??= FindFirstObjectByType<RecordingManager>();
-            if (recordingManager != null && recordingManager.IsRecording)
+            if (recording)
             {
                 // A mode set mid-take re-times both cameras; the rate the take started at is logged
                 // by Describe() at its start, and the seal judges its pairing.
@@ -103,6 +151,21 @@ namespace RealityLog.Camera
         }
 
         private float lastSet = float.NegativeInfinity;
+
+        private void Changed(float from, float to)
+        {
+            lastChangeAt = Time.realtimeSinceStartup;
+            lastChangeFrom = from;
+            lastChangeTo = to;
+            if (float.IsNaN(takeStartedAt))
+            {
+                Debug.Log($"[{Constants.LOG_TAG}] CaptureDisplayRate: display changed {from:F0} -> {to:F0} Hz (no take recording)");
+                return;
+            }
+            // Not this app: it never sets the rate during a take. The shell (its panels, a system
+            // dialog) or a sleep/wake did; the head cameras re-time and one eye may deliver nothing for ~1 s.
+            Debug.LogWarning($"[{Constants.LOG_TAG}] CaptureDisplayRate: display changed {from:F0} -> {to:F0} Hz {lastChangeAt - takeStartedAt:F1} s into the take; the head cameras re-time and one eye may stop for ~1 s (debug.oculus.refreshRate {CaptureHz:F0} locks it, headset-lan keep)");
+        }
 
         /// <summary>"display 90 Hz" or "display 72 Hz (90 Hz refused by the system)", for a recording's start log.</summary>
         public static string Describe() =>
