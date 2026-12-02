@@ -3,7 +3,8 @@
 // the siren at 90 s, until a take records. Signing in or out, the headset on or off and a rig refusing
 // Start change nothing. And of BreakAlarmVoice.cs: what it says is "Pod N, start now" for the pod number
 // in the headset's pod name, read out of the shipped Resources/sx_break_alarm_voice.bytes (its path is
-// the first argument). Run by test_binding.sh; not part of the Unity project.
+// the first argument), driven as loud as the samples can carry, with the media volume held at its
+// maximum while the break alarm sounds. Run by test_binding.sh; not part of the Unity project.
 using System;
 using System.IO;
 using RealityLog.Rig;
@@ -16,6 +17,14 @@ static class BreakAlarmHarness
         double sum = 0;
         foreach (var v in samples) sum += v * v;
         return Math.Sqrt(sum / samples.Length) > 0.05;
+    }
+
+    static double Rms(float[] samples)
+    {
+        if (samples.Length == 0) return 0;
+        double sum = 0;
+        foreach (var v in samples) sum += (double)v * v;
+        return Math.Sqrt(sum / samples.Length);
     }
 
     static bool Same(float[] a, float[] b)
@@ -87,13 +96,21 @@ static class BreakAlarmHarness
         Expect(!h.Beep(160.1, faulted: false), "the fault clears: silent");
         Expect(h.Beep(170, faulted: true) && !h.Beep(170.5, faulted: true) && h.Beep(171, faulted: true), "a new fault starts again at the middling rate");
 
-        // The volume any alarm holds (owner, 2026-11-26): 70 %, 50 % after five minutes ringing.
+        // The volume (owner, 2026-11-29: the room could not hear "start now" at 70 %): the break alarm
+        // holds the maximum however long it rings; the hardware tone alone keeps 70 %, then 50 %.
         var v = new AlarmVolumePolicy();
-        Expect(v.Fraction(0, sounding: false) == null, "no alarm: the collector's volume");
-        Expect(v.Fraction(10, sounding: true) == 0.7, "an alarm starts at 70 %");
-        Expect(v.Fraction(309.9, sounding: true) == 0.7, "still 70 % at 4:59");
-        Expect(v.Fraction(310, sounding: true) == 0.5, "50 % from five minutes ringing");
-        Expect(v.Fraction(311, sounding: false) == null && v.Fraction(312, sounding: true) == 0.7, "a break in the ringing starts again at 70 %");
+        Expect(v.Fraction(0, breakAlarm: false, hardwareAlarm: false) == null, "no alarm: the collector's volume");
+        Expect(v.Fraction(10, breakAlarm: true, hardwareAlarm: false) == 1.0, "the break alarm starts at the maximum");
+        Expect(v.Fraction(310, breakAlarm: true, hardwareAlarm: false) == 1.0, "still the maximum after five minutes");
+        Expect(v.Fraction(7210, breakAlarm: true, hardwareAlarm: false) == 1.0, "still the maximum after two hours");
+        Expect(v.Fraction(7211, breakAlarm: true, hardwareAlarm: true) == 1.0, "a hardware fault beside it does not lower it");
+        Expect(v.Fraction(7212, breakAlarm: false, hardwareAlarm: false) == null, "a take starts: the collector's volume back");
+        Expect(v.Fraction(8000, breakAlarm: false, hardwareAlarm: true) == 0.7, "the hardware tone alone starts at 70 %");
+        Expect(v.Fraction(8299.9, breakAlarm: false, hardwareAlarm: true) == 0.7, "the hardware tone: still 70 % at 4:59");
+        Expect(v.Fraction(8300, breakAlarm: false, hardwareAlarm: true) == 0.5, "the hardware tone: 50 % from five minutes ringing");
+        Expect(v.Fraction(8301, breakAlarm: true, hardwareAlarm: true) == 1.0, "the break alarm joins a long hardware tone: the maximum");
+        Expect(v.Fraction(8302, breakAlarm: false, hardwareAlarm: true) == 0.7, "the hardware tone alone again starts again at 70 %");
+        Expect(v.Fraction(8303, breakAlarm: false, hardwareAlarm: false) == null && v.Fraction(8304, breakAlarm: false, hardwareAlarm: true) == 0.7, "a break in the ringing starts again at 70 %");
         // The pod number comes from the pod name; these are names on the floor on 2026-11-25.
         Expect(BreakAlarmVoice.PodNumber("Pod 1") == 1 && BreakAlarmVoice.PodNumber("Pod 11") == 11 && BreakAlarmVoice.PodNumber("Pod 20") == 20, "\"Pod 11\" is pod 11");
         Expect(BreakAlarmVoice.PodNumber("pod6") == 6 && BreakAlarmVoice.PodNumber("pod4-quest") == 4, "\"pod6\" and \"pod4-quest\" are pods 6 and 4");
@@ -122,6 +139,34 @@ static class BreakAlarmHarness
         var two = BreakAlarmVoice.Read(file, "Pod 2");
         var twelve = BreakAlarmVoice.Read(file, "Pod 12");
         Expect(two is BreakAlarmVoice.Phrase a && twelve is BreakAlarmVoice.Phrase b && !Same(a.Samples, b.Samples), "pods 2 and 12 say different phrases");
+
+        // As loud as the samples can carry (owner, 2026-11-29): every phrase is driven to the same
+        // level, about three times the recorded one, never past full scale.
+        var loudEnough = true;
+        var inRange = true;
+        var louder = true;
+        for (var pod = 0; pod <= 99; pod++)
+        {
+            var recorded = BreakAlarmVoice.Read(file, pod == 0 ? "" : "Pod " + pod)!.Value.Samples;
+            var driven = BreakAlarmVoice.Loudest(recorded);
+            loudEnough &= driven.Length == recorded.Length && Math.Abs(Rms(driven) - BreakAlarmVoice.LoudestRms) < 0.01;
+            louder &= Rms(driven) > 2.0 * Rms(recorded);
+            foreach (var x in driven) inRange &= x >= -1f && x <= 1f && !float.IsNaN(x);
+        }
+        Expect(loudEnough, "every phrase is driven to the same level (RMS " + BreakAlarmVoice.LoudestRms + "), same length");
+        Expect(louder, "every phrase is more than twice as loud as recorded");
+        Expect(inRange, "no driven sample leaves -1..1");
+        var onePod = BreakAlarmVoice.Read(file, "Pod 7")!.Value.Samples;
+        var onceDriven = BreakAlarmVoice.Loudest(onePod);
+        var signs = true;
+        for (var i = 0; i < onePod.Length; i++) signs &= Math.Sign(onePod[i]) == Math.Sign(onceDriven[i]);
+        Expect(signs, "driving keeps the waveform's shape: every sample keeps its sign");
+        Expect(BreakAlarmVoice.Loudest(new float[0]).Length == 0, "nothing recorded: nothing driven, no throw");
+        var silence = BreakAlarmVoice.Loudest(new float[800]);
+        Expect(silence.Length == 800 && Rms(silence) == 0, "silence stays silence, no throw");
+        var already = new float[1600];
+        for (var i = 0; i < already.Length; i++) already[i] = i % 2 == 0 ? 0.95f : -0.95f;
+        Expect(Rms(BreakAlarmVoice.Loudest(already)) >= 0.9, "a sound already at full scale is not made quieter");
 
         // A file that is not the recording gives no phrase (the alarm then beeps as before), never a throw.
         Expect(BreakAlarmVoice.Read(null, "Pod 1") == null && BreakAlarmVoice.Read(new byte[0], "Pod 1") == null, "no file: no phrase");

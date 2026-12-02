@@ -11,9 +11,9 @@ namespace RealityLog.Rig
         Counting,
         /// <summary>From <see cref="BreakAlarmPolicy.GraceSeconds"/>: "Pod N, start now", quietly, every few seconds.</summary>
         Soft,
-        /// <summary>From <see cref="BreakAlarmPolicy.LoudAfterSeconds"/>: the phrase at full level, faster, the volume held.</summary>
+        /// <summary>From <see cref="BreakAlarmPolicy.LoudAfterSeconds"/>: the phrase at full level, faster.</summary>
         Loud,
-        /// <summary>From <see cref="BreakAlarmPolicy.SirenAfterSeconds"/>: the phrase back to back, the volume held.</summary>
+        /// <summary>From <see cref="BreakAlarmPolicy.SirenAfterSeconds"/>: the phrase at full level, back to back.</summary>
         Siren,
     }
 
@@ -110,28 +110,38 @@ namespace RealityLog.Rig
     }
 
     /// <summary>
-    /// How loud any alarm holds the headset (owner, 2026-11-26): 70 % of the media stream's maximum
-    /// from its first sound, 50 % once it has rung for <see cref="QuieterAfterSeconds"/> without a
-    /// break. Pure, no UnityEngine.
+    /// How loud an alarm holds the headset. The break alarm: the media stream's maximum, from its
+    /// first sound and for as long as it rings (owner, 2026-11-29: at 70 % the collector heard
+    /// "start now" and the room did not, so nobody could send them back to work; this takes back the
+    /// 70 % of 2026-11-24 and the 50 % after five minutes of 2026-11-26 for the break alarm). The
+    /// hardware tone on its own keeps the rule of 2026-11-26: <see cref="StartFraction"/>, then
+    /// <see cref="LaterFraction"/> once it has rung alone for <see cref="QuieterAfterSeconds"/>
+    /// without a break. Pure, no UnityEngine.
     /// </summary>
     public sealed class AlarmVolumePolicy
     {
+        /// <summary>The break alarm's share of the media stream's maximum: all of it.</summary>
+        public const double BreakFraction = 1.0;
         public const double StartFraction = 0.7;
         public const double LaterFraction = 0.5;
         public const double QuieterAfterSeconds = 300.0;
 
-        private double? ringingSince;
+        private double? toneAloneSince;
 
-        /// <summary>The share to hold now, or null when no alarm sounds (the collector's volume is put back).</summary>
-        public double? Fraction(double now, bool sounding)
+        /// <summary>
+        /// The share to hold now, or null when no alarm sounds (the collector's volume is put back).
+        /// <paramref name="breakAlarm"/>: the break alarm sounds; <paramref name="hardwareAlarm"/>:
+        /// the hardware tone does. The break alarm decides whenever it sounds.
+        /// </summary>
+        public double? Fraction(double now, bool breakAlarm, bool hardwareAlarm)
         {
-            if (!sounding)
+            if (breakAlarm || !hardwareAlarm)
             {
-                ringingSince = null;
-                return null;
+                toneAloneSince = null;
+                return breakAlarm ? BreakFraction : (double?)null;
             }
-            ringingSince ??= now;
-            return now - ringingSince.Value >= QuieterAfterSeconds ? LaterFraction : StartFraction;
+            toneAloneSince ??= now;
+            return now - toneAloneSince.Value >= QuieterAfterSeconds ? LaterFraction : StartFraction;
         }
     }
 }

@@ -18,9 +18,12 @@ namespace RealityLog.Rig
     /// then at full level with a <see cref="LoudPauseSeconds"/> s pause, then back to back. The times
     /// are the same as when it beeped. If the recorded phrases cannot be read, it falls back to a soft
     /// beep, a loud beep every <see cref="LoudBeepEverySeconds"/> s and a looping siren rather than stay silent. Beside it, the hardware fault alarm (<see cref="HardwareAlarmPolicy"/>):
-    /// a low tone while a rig device stands failed or missing, slowing to once every 5 s. From any
-    /// alarm's first sound the media volume is held at 70 % of its maximum, 50 % after five minutes
-    /// ringing (<see cref="AlarmVolumePolicy"/>, owner 2026-11-26), and unmuted every quarter second, so
+    /// a low tone while a rig device stands failed or missing, slowing to once every 5 s. From the
+    /// break alarm's first sound the media volume is held at its maximum for as long as it rings, and
+    /// the phrase is driven as loud as its samples can carry (<see cref="BreakAlarmVoice.Loudest"/>),
+    /// so the whole room hears which pod is idle (owner, 2026-11-29: at 70 % only the collector
+    /// heard it); the hardware tone on its own holds 70 %, 50 % after five minutes
+    /// (<see cref="AlarmVolumePolicy"/>). The volume is set and unmuted every quarter second, so
     /// the volume buttons cannot move it; the collector's volume is put back when every alarm stops. Only a take starting stops it, or the night
     /// with no shift (01:00–07:00 local, <see cref="BreakAlarmPolicy.Quiet"/>). Sound only: no controller vibration, so the gripper
     /// switch's hold pulse (RigCoordinator) still reads as itself. Every change logs one line,
@@ -62,6 +65,7 @@ namespace RealityLog.Rig
         private RecordingManager? recorder;
         private string? collector;
         private int? volumeBefore;
+        private float? heldFraction;
         private bool volumeWarned;
 #if UNITY_ANDROID && !UNITY_EDITOR
         private AndroidJavaObject? audioManager;
@@ -110,8 +114,8 @@ namespace RealityLog.Rig
                 faultTone ??= BuildFaultTone();
                 Source().PlayOneShot(faultTone, 1f);
             }
-            var sounding = verdict >= BreakAlarmVerdict.Soft || (faulted && verdict < BreakAlarmVerdict.Soft);
-            if (volume.Fraction(now, sounding) is double fraction) HoldVolume((float)fraction);
+            var breakSounds = verdict >= BreakAlarmVerdict.Soft;
+            if (volume.Fraction(now, breakSounds, faulted && !breakSounds) is double fraction) HoldVolume((float)fraction);
             else RestoreVolume();
             if (signedIn != null) collector = signedIn;
             last = verdict;
@@ -233,8 +237,9 @@ namespace RealityLog.Rig
                 if (file != null) Resources.UnloadAsset(file);
                 if (read is BreakAlarmVoice.Phrase found)
                 {
-                    phrase = AudioClip.Create("BreakAlarmPhrase", found.Samples.Length, 1, found.Rate, false);
-                    phrase.SetData(found.Samples, 0);
+                    var loudest = BreakAlarmVoice.Loudest(found.Samples);
+                    phrase = AudioClip.Create("BreakAlarmPhrase", loudest.Length, 1, found.Rate, false);
+                    phrase.SetData(loudest, 0);
                     phraseWords = found.Words;
                     Debug.Log($"[{Constants.LOG_TAG}] break alarm: will say \"{phraseWords}\" (pod name \"{podName}\")");
                 }
@@ -271,8 +276,10 @@ namespace RealityLog.Rig
 
         /// <summary>
         /// Media volume to <paramref name="fraction"/> of its maximum and unmuted, every look while any
-        /// alarm sounds (<see cref="AlarmVolumePolicy"/>: 70 %, then 50 % after five minutes); the
-        /// collector's volume is kept at the first sound and put back when every alarm stops.
+        /// alarm sounds (<see cref="AlarmVolumePolicy"/>: the maximum for the break alarm; 70 %, then
+        /// 50 % after five minutes, for the hardware tone alone); the collector's volume is kept at
+        /// the first sound and put back when every alarm stops. One log line each time the held share
+        /// changes, with the stream's own steps, so a headset's log shows the maximum was reached.
         /// </summary>
         private void HoldVolume(float fraction)
         {
@@ -287,6 +294,11 @@ namespace RealityLog.Rig
                 var max = audio.Call<int>("getStreamMaxVolume", StreamMusic);
                 var held = Mathf.Max(1, Mathf.RoundToInt(max * fraction));
                 if (audio.Call<int>("getStreamVolume", StreamMusic) != held) audio.Call("setStreamVolume", StreamMusic, held, 0);
+                if (fraction != heldFraction)
+                {
+                    heldFraction = fraction;
+                    Debug.Log($"[{Constants.LOG_TAG}] alarm: media volume held at {fraction:P0} (step {held} of {max}; it reads {audio.Call<int>("getStreamVolume", StreamMusic)})");
+                }
             }
             catch (Exception ex)
             {
@@ -307,6 +319,7 @@ namespace RealityLog.Rig
 
         private void RestoreVolume()
         {
+            heldFraction = null;
             if (volumeBefore is not int before) return;
             volumeBefore = null;
 #if UNITY_ANDROID && !UNITY_EDITOR
