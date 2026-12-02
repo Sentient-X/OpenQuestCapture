@@ -13,7 +13,9 @@
 #   (connect the headset by USB first)
 #   --keep-awake  keep the screen and headset awake off-head (stay-on, no screen timeout, the
 #                 proximity sensor held closed) and double-tap passthrough off (the system
-#                 shell's sensor events held idle). Resets on reboot: re-run after a reboot.
+#                 shell's sensor events held idle), and the display rate locked at 72 Hz
+#                 (debug.oculus.refreshRate; PodScreenBoard.CaptureHz). Resets on reboot: re-run after a reboot (the floor
+#                 PC's `headset-lan keep` puts all of it back by itself).
 #   --no-wifi     leave adb on USB (skip `adb tcpip 5555`).
 #
 # Exit status: 0 when everything held; 1 when the headset was not usable or a permission is
@@ -193,7 +195,11 @@ if [ "$keep_awake" = 1 ]; then
   # take opens passthrough over the app. With the system shell's sensor events held idle it never
   # sees the tap (owner, 2026-11-25). Undo: cmd sensorservice reset-uid-state com.oculus.vrshell.
   q shell cmd sensorservice set-uid-state com.oculus.vrshell idle >/dev/null 2>&1 || true
-  echo "keep-awake on (stay-on, no screen timeout, proximity held closed, double-tap passthrough off); a reboot resets it"
+  # The display rate locked at 72 Hz (PodScreenBoard.CaptureHz; headset-lan's RATE_LOCK_HZ): a change of
+  # rate mid-take re-times the colour cameras, after which one eye can deliver nothing for ~1 s
+  # (CaptureDisplayRate.cs). The app can only ask; this property, set from adb, holds it.
+  q shell setprop debug.oculus.refreshRate 72
+  echo "keep-awake on (stay-on, no screen timeout, proximity held closed, double-tap passthrough off, display rate locked at 72 Hz); a reboot resets it"
 fi
 
 if [ "$wifi" = 1 ]; then

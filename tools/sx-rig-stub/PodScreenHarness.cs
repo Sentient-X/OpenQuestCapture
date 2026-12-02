@@ -72,7 +72,7 @@ static class PodScreenHarness
         // The native device report carries no "tracked" (sx_rig.h refuses unknown keys).
         string Controllers(string left, string right) => Pod + "," + Attributed + ",\"roles\":" + ReadyRoles
             + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task + "}"
-            + ",\"headset\":{\"displayHz\":90,\"controllers\":[" + left + "," + right + "]}";
+            + ",\"headset\":{\"displayHz\":72,\"controllers\":[" + left + "," + right + "]}";
         const string held = "\"connected\":true,\"tracked\":true,\"percent\":80}";
         var untracked = Screen(Controllers("{\"side\":\"left\"," + held, "{\"side\":\"right\",\"connected\":true,\"tracked\":false,\"percent\":80}"));
         Expect(untracked.Warnings.Count == 1 && untracked.Warnings[0].Headline == "The right controller is not tracked"

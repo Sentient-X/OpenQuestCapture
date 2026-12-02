@@ -740,7 +740,7 @@ namespace RealityLog
             if (gapWatch is { } stalls && stalls.generation == armed.generation && stalls.watch.Poll() is { } gap)
             {
                 gapWatch = null;
-                Debug.LogError($"[{Constants.LOG_TAG}] RecordingManager: {gap.Describe()}");
+                Debug.LogError($"[{Constants.LOG_TAG}] RecordingManager: {gap.Describe()}{CaptureDisplayRate.SinceChange()}");
                 if (System.Threading.Volatile.Read(ref captureWatchGeneration) != stalls.generation
                     || State != RecordingState.Recording || currentSessionDirectory != stalls.session)
                 {

@@ -257,10 +257,10 @@ public static class PodCardSnapshot
         "\"held\":{\"unreported\":{\"attempts\":2},\"awaiting_factory\":{\"attempts\":3}}}}",
         PodReadiness.Refused, "Refused");
 
-    /// <summary>(i) Ready, with the warn-level checks before Start: a controller asleep, one low, 72 Hz, tight storage, held episodes.</summary>
+    /// <summary>(i) Ready, with the warn-level checks before Start: a controller asleep, one low, 90 Hz, tight storage, held episodes.</summary>
     private static PodCardState PreStartWarnings() => Live(LivePod + ",\"factory\":{" + LiveFactory + ",\"admissible\":2," +
         "\"warnings\":[{\"code\":\"slots_held\",\"who\":\"floor_manager\",\"args\":{\"held\":\"2\"}}]}," +
-        "\"headset\":{\"displayHz\":72.0,\"controllers\":[{\"side\":\"left\",\"connected\":true,\"tracked\":false,\"percent\":64}," +
+        "\"headset\":{\"displayHz\":90.0,\"controllers\":[{\"side\":\"left\",\"connected\":true,\"tracked\":false,\"percent\":64}," +
         "{\"side\":\"right\",\"connected\":true,\"tracked\":true,\"percent\":12}]}," +
         "\"native\":{\"state\":\"open\",\"storage\":{\"free_bytes\":3600000000,\"required_bytes\":2248800000,\"backlog_bytes\":0,\"backlog_episodes\":0," +
         "\"held\":{\"unreported\":{\"attempts\":1}}}}",

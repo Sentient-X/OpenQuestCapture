@@ -126,7 +126,7 @@ static class OperatorNoticesHarness
         Expect(failedChip == (PodTone.Error, "Last failed"), "after a failed episode the chip says Last failed: " + failedChip);
 
         // Warnings before Start: they never block it.
-        var warn = Screen(Pod + "," + Attributed + "," + Factory + ",\"headset\":{\"displayHz\":72.0,\"controllers\":["
+        var warn = Screen(Pod + "," + Attributed + "," + Factory + ",\"headset\":{\"displayHz\":90.0,\"controllers\":["
             + "{\"side\":\"left\",\"connected\":true,\"tracked\":false,\"percent\":80},{\"side\":\"right\",\"connected\":true,\"tracked\":true,\"percent\":12}]},"
             + "\"native\":{\"storage\":{\"free_bytes\":9000000000,\"required_bytes\":7450000000,\"held\":{}}}");
         var words = warn.Warnings.Select(w => w.Headline).ToList();
@@ -134,8 +134,8 @@ static class OperatorNoticesHarness
         Expect(PodScreenBoard.Chip(warn, PodReadiness.Ready, "Ready") == (PodTone.Warning, "Warnings"), "only warnings: the chip says Warnings");
         Expect(PodScreenBoard.Chip(next, PodReadiness.Ready, "Ready") == (PodTone.Good, "Ready"), "ready: the pod's own chip");
         Expect(words.Contains("The left controller is not tracked") && words.Contains("The right controller is at 12%")
-            && words.Contains("The display runs at 72 Hz, not 90 Hz") && words.Any(w => w == "Space is tight: 9.0 GB free, 7.5 GB needed for the next recording"), "pre-start warnings: " + string.Join(" | ", words));
-        var recording = Screen(Pod + "," + Attributed + "," + Factory + ",\"episodeActive\":true,\"headset\":{\"displayHz\":72.0}");
+            && words.Contains("The display runs at 90 Hz, not 72 Hz") && words.Any(w => w == "Space is tight: 9.0 GB free, 7.5 GB needed for the next recording"), "pre-start warnings: " + string.Join(" | ", words));
+        var recording = Screen(Pod + "," + Attributed + "," + Factory + ",\"episodeActive\":true,\"headset\":{\"displayHz\":90.0}");
         Expect(recording.Warnings.Count == 0, "no warnings while recording");
 
         // The one app name, everywhere the operator is told to choose one.
