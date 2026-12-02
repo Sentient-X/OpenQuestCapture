@@ -6,13 +6,17 @@ using RealityLog.Common;
 namespace RealityLog.Camera
 {
     /// <summary>
-    /// Holds the headset display at 90 Hz while the app runs. The Quest 3S passthrough cameras
-    /// time their frames to the display: at 72 Hz the [60,60] source range delivers a 36 Hz
-    /// lattice, whose frames fill a 30 Hz grid unevenly and leave the two cameras' frames
-    /// unpaired (stereo_pair_fraction 0.89-0.96, refused by the seal), while at 90 Hz it
-    /// delivers the 50 Hz lattice the 30 Hz selection was built on (pairs 0.9985, 0 gaps;
-    /// measured on the bench 3S, 2026-10-19). Re-asserted every few seconds while idle, since the
-    /// system may change the rate when the headset sleeps or another app has focus.
+    /// Holds the headset display at 72 Hz while the app runs. What the head cameras need is a rate
+    /// that never changes, not a particular rate: a change of the display rate with display sync
+    /// active re-applies the colour cameras' mux (SensorService "Setting camera mux mode"), which
+    /// withholds one eye's frames for ~1 s and, while the display-synced mux holds, leaves the eyes
+    /// unpaired (79 % within 3 ms). With the rate pinned (adb `debug.oculus.refreshRate`) every panel
+    /// mode, 72 Hz included, gave the 50 Hz lattice and 100 % pairing on the bench 3S (2026-12-02,
+    /// OQC #113); the 2026-10-19 reading of "72 Hz delivers a 36 Hz lattice" was the switched mux.
+    /// 72 Hz renders a fifth less than 90 and is the rate the shell itself falls back to under load.
+    /// The lock itself is headset-lan's (adb); this is the idle request beside it. Re-asserted every
+    /// few seconds while idle, since the system may change the rate when the headset sleeps or
+    /// another app has focus.
     ///
     /// Never while a recording runs, and never endlessly: a display mode set re-times the cameras,
     /// and on 2026-11-22 Pod 3 read 72 Hz on every check and set 90 Hz every 5 s all day, 17,903
@@ -25,7 +29,7 @@ namespace RealityLog.Camera
     /// </summary>
     public class CaptureDisplayRate : MonoBehaviour
     {
-        public const float CaptureHz = 90f;
+        public const float CaptureHz = 72f;
         private const float CheckSeconds = 5f;
         /// <summary>Consecutive sets the system did not hold before the app stops hammering it.</summary>
         public const int MaxRefusals = 3;
@@ -104,7 +108,7 @@ namespace RealityLog.Camera
 
         private float lastSet = float.NegativeInfinity;
 
-        /// <summary>"display 90 Hz" or "display 72 Hz (90 Hz refused by the system)", for a recording's start log.</summary>
+        /// <summary>"display 72 Hz" or "display 90 Hz (72 Hz refused by the system)", for a recording's start log.</summary>
         public static string Describe() =>
             Refused ? $"display {HeldHz} Hz ({CaptureHz} Hz refused by the system)" : $"display {HeldHz} Hz";
     }

@@ -72,7 +72,7 @@
       "cause": "device",
       "headline": "Last recording not kept: the head cameras fell out of step",
       "still_fine": "The wrist cameras and grippers recorded fine.",
-      "action": "Restart the app so the display runs at 90 Hz, then record again."
+      "action": "Restart the app so the display runs at 72 Hz, then record again."
     },
     "seal_gripper_timing": {
       "support_code": 3104,
@@ -557,9 +557,9 @@
       "support_code": 3174,
       "who": "collector",
       "cause": "device",
-      "headline": "The display runs at {hz} Hz, not 90 Hz",
+      "headline": "The display runs at {hz} Hz, not 72 Hz",
       "still_fine": "You can still start.",
-      "action": "Restart the app so it sets 90 Hz. At this rate the head cameras fall out of step."
+      "action": "Restart the app so it sets 72 Hz. At this rate the head cameras fall out of step."
     },
     "storage_tight": {
       "support_code": 3175,

@@ -533,7 +533,7 @@ namespace RealityLog.Rig
         /// <summary>A controller below this charge warns before a start.</summary>
         public const int ControllerLowPercent = 15;
         /// <summary>The display rate the head cameras pair at (CaptureDisplayRate).</summary>
-        public const double CaptureHz = 90;
+        public const double CaptureHz = 72;
 
         /// <summary>
         /// The warn-level checks before Start, each a notice: the controllers (the app's
