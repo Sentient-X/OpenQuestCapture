@@ -62,7 +62,7 @@
       "support_code": 3102,
       "who": "collector",
       "cause": "procedure",
-      "headline": "Last recording not kept: the {side} controller stopped tracking",
+      "headline": "Last recording: the {side} controller stopped tracking",
       "still_fine": "The cameras and grippers recorded fine.",
       "action": "Keep both controllers awake and in view of the headset, then record again."
     },
