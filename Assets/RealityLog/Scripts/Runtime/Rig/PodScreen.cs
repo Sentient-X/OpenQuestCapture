@@ -194,6 +194,10 @@ namespace RealityLog.Rig
         public bool LinkOk { get; set; }
         /// <summary>Seconds since the Factory last heard the headset; null when it never has.</summary>
         public long? HeardSecondsAgo { get; set; }
+        public long? SealedTakes { get; set; }
+        public long? RecordingMinutes { get; set; }
+        public long? EventsToSync { get; set; }
+        public long? LastEventUnix { get; set; }
         /// <summary>True while an episode records.</summary>
         public bool Recording { get; set; }
         /// <summary>
@@ -1135,6 +1139,26 @@ namespace RealityLog.Rig
                 screen.Link = "waiting for the floor";
                 screen.LinkTone = PodTone.Warning;
             }
+            var floor = status?["floor"] as JObject;
+            if (floor?["events_to_sync"] is JValue { Type: JTokenType.Integer } queued)
+            {
+                screen.EventsToSync = (long)queued;
+                screen.Link += " · " + queued.ToString() + " events to sync";
+            }
+            if (floor?["last_event_delivered_unix_s"] is JValue { Type: JTokenType.Integer } delivered && (long)delivered > 0 && (long)delivered <= 253402300799L)
+            {
+                screen.LastEventUnix = (long)delivered;
+                screen.Link += " · last event synced " + DateTimeOffset.FromUnixTimeSeconds((long)delivered).ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            }
+            var storage = status?["storage"] as JObject;
+            if (storage?["held"]?["sealed_takes_on_headset"] is JValue { Type: JTokenType.Integer } sealedTakes)
+                screen.SealedTakes = (long)sealedTakes;
+            if (storage?["recording_minutes_remaining"] is JValue { Type: JTokenType.Integer } minutes)
+                screen.RecordingMinutes = (long)minutes;
+            if (screen.SealedTakes is long count)
+                screen.Link += " · " + count.ToString(CultureInfo.InvariantCulture) + " sealed here";
+            if (screen.RecordingMinutes is long room)
+                screen.Link += " · ~" + (room / 60.0).ToString("0.0", CultureInfo.InvariantCulture) + " h of space";
             if (factory == null || !factory.ContainsKey("task"))
             {
                 screen.Task = "unknown until the Factory answers";

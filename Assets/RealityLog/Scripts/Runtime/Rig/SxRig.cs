@@ -143,6 +143,9 @@ namespace RealityLog.Rig
         [DllImport(Library, EntryPoint = "sx_rig_report_device")]
         private static extern int NativeReportDevice(byte[] deviceJson);
 
+        [DllImport(Library, EntryPoint = "sx_rig_offline_scan")]
+        private static extern int NativeOfflineScan(byte[] proofJson);
+
         [DllImport(Library, EntryPoint = "sx_rig_phone_link")]
         private static extern int NativePhoneLink(byte[] phoneJson);
 
@@ -193,6 +196,7 @@ namespace RealityLog.Rig
             throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeReportDevice(byte[] deviceJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeObserveTracking(byte[] trackingJson) => throw new DllNotFoundException(NotOnThisPlatform);
+        private static int NativeOfflineScan(byte[] proofJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativePhoneLink(byte[] phoneJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeAttachUsb(int fd, ushort vendorId, ushort productId, byte[] deviceName) =>
             throw new DllNotFoundException(NotOnThisPlatform);
@@ -309,6 +313,9 @@ namespace RealityLog.Rig
         /// paired before it named its person). Taken before <see cref="Open"/> too; the heartbeat
         /// carries it as <c>paired_phone</c> and a change beats at once (PhoneLinkReport, Companion.cs).
         /// </summary>
+        public static void OfflineScan(string proofJson) =>
+            Check("sx_rig_offline_scan", () => NativeOfflineScan(Utf8(proofJson)));
+
         public static void PhoneLink(string phoneJson) =>
             Check("sx_rig_phone_link", () => NativePhoneLink(Utf8(phoneJson)));
 

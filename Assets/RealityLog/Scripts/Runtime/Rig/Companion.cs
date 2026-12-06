@@ -25,6 +25,9 @@ namespace RealityLog.Rig
         /// <summary>Each controller's charge, 0..100; null when it cannot be read.</summary>
         void Controllers(int? leftPct, int? rightPct);
         /// <summary>A start now would certainly be refused; the blocker says why. The phone then offers no Start.</summary>
+        void LocalStorage(long? sealedTakes, long? minutes);
+        void ScanChallenge(string challenge, string acceptedNonce);
+        void EventDelivery(long? queued, long? lastEvent);
         void StartBlocked(bool blocked);
         /// <summary>The blocker's notice (after <see cref="Blocker"/>): its code, who acts (collector, floor_manager, technician), its arguments and words.</summary>
         void BlockerNotice(OperatorNotice notice, OperatorMessage words);
@@ -208,6 +211,9 @@ namespace RealityLog.Rig
             {
                 writer.Device(device.Role, device.Side, device.Port, device.State, device.Value, device.Hint);
             }
+            writer.LocalStorage(screen.SealedTakes, screen.RecordingMinutes);
+            writer.ScanChallenge(Str(status?["floor"]?["offline_checkin_challenge"]), Str(status?["floor"]?["last_scan_nonce"]));
+            writer.EventDelivery(screen.EventsToSync, screen.LastEventUnix);
             writer.Collection(screen.Task, screen.Credited, screen.Requested, screen.AwaitingReview, screen.Next, screen.LinkOk, screen.HeardSecondsAgo);
             foreach (var episode in screen.Episodes)
             {
@@ -281,6 +287,11 @@ namespace RealityLog.Rig
 
         public void Episode(string id, int stage, string reason, string fix) =>
             text.Append("E|").Append(id).Append('|').Append(stage).Append('|').Append(reason).Append('|').Append(fix).Append('\n');
+
+        public void EventDelivery(long? queued, long? lastEvent) => text.Append("D|").Append(queued).Append('|').Append(lastEvent).Append('\n');
+        public void ScanChallenge(string challenge, string acceptedNonce) => text.Append("C|").Append(challenge).Append('|').Append(acceptedNonce).Append('\n');
+        public void LocalStorage(long? sealedTakes, long? minutes) =>
+            text.Append("L|").Append(sealedTakes).Append('|').Append(minutes).Append('\n');
 
         public void StartBlocked(bool blocked) => text.Append("S|").Append(blocked).Append('\n');
 
