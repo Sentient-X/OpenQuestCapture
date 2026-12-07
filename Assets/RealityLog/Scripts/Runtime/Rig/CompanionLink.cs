@@ -100,6 +100,14 @@ namespace RealityLog.Rig
                     case "control":
                         controlAsk((PodControl)Enum.Parse(typeof(PodControl), e.a));
                         break;
+                    case "offline_scan":
+                        var proof = e.a;
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            try { SxRig.OfflineScan(proof); }
+                            catch (Exception ex) { Debug.LogWarning($"[{Constants.LOG_TAG}] Signed table scan refused: {ex.Message}"); }
+                        });
+                        break;
                     case "end_collection":
                         Debug.Log($"[{Constants.LOG_TAG}] CompanionLink: the phone asked End collection; refused, the Factory ends collections");
                         headset.Call<bool>("sendCommandResult", "END_COLLECTION", false, EndCollectionRefusal);
@@ -192,6 +200,7 @@ namespace RealityLog.Rig
             // Called through JNI by name, on the library's thread.
             public void onState(string state, string detail) => events.Enqueue(("state", state ?? "", detail ?? ""));
             public void onPaired(string phoneName, string operatorDisplayName) => events.Enqueue(("paired", phoneName ?? "", operatorDisplayName ?? ""));
+            public void onOfflineScan(string proof) => events.Enqueue(("offline_scan", proof, ""));
             public void onCheckAsk() => events.Enqueue(("control", nameof(PodControl.Check), ""));
             public void onStartAsk() => events.Enqueue(("control", nameof(PodControl.Start), ""));
             public void onStopAsk() => events.Enqueue(("control", nameof(PodControl.Stop), ""));
@@ -232,6 +241,13 @@ namespace RealityLog.Rig
 
             public void Controllers(int? leftPct, int? rightPct) => Call("setControllerBattery", leftPct ?? -1, rightPct ?? -1);
 
+            public void LocalStorage(long? sealedTakes, long? minutes) =>
+                Call("setLocalStorage", sealedTakes.HasValue ? Clamp(sealedTakes.Value) : -1,
+                    minutes.HasValue ? Clamp(minutes.Value) : -1);
+
+            public void EventDelivery(long? queued, long? lastEvent) =>
+                Call("setEventDelivery", queued.HasValue ? Clamp(queued.Value) : -1, lastEvent ?? -1L);
+            public void ScanChallenge(string challenge, string acceptedNonce) => Call("setOfflineChallenge", challenge, acceptedNonce);
             public void StartBlocked(bool blocked) => Call("setStartBlocked", blocked);
 
             public void BlockerNotice(OperatorNotice notice, OperatorMessage words) =>

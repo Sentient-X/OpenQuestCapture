@@ -995,7 +995,7 @@ namespace RealityLog
         private static string? StopRig(string dataPath, string sessionDirectoryName)
         {
             var rig = RigCoordinator.Instance;
-            var receipt = rig is null ? null : rig.StopEpisode();
+            var receipt = rig is null ? null : rig.StopEpisode(sessionDirectoryName);
             if (receipt == null || string.IsNullOrEmpty(sessionDirectoryName))
             {
                 return receipt;

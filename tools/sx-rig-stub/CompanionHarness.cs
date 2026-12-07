@@ -3,6 +3,7 @@
 // the Pod card's Phone section in each pairing state (CompanionCard). Run by test_binding.sh.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using RealityLog.Rig;
 
@@ -39,6 +40,13 @@ static class CompanionHarness
         public void Episode(string id, int stage, string reason, string fix) => Episodes.Add((id, stage, reason, fix));
         public (int? left, int? right) Pads;
         public void Controllers(int? leftPct, int? rightPct) => Pads = (leftPct, rightPct);
+        public (long? sealedTakes, long? minutes) Storage;
+        public string Challenge = "";
+        public string AcceptedNonce = "";
+        public (long? queued, long? lastEvent) Delivery;
+        public void EventDelivery(long? queued, long? lastEvent) => Delivery = (queued, lastEvent);
+        public void ScanChallenge(string challenge, string acceptedNonce) => (Challenge, AcceptedNonce) = (challenge, acceptedNonce);
+        public void LocalStorage(long? sealedTakes, long? minutes) => Storage = (sealedTakes, minutes);
         public bool? Blocked;
         public void StartBlocked(bool blocked) => Blocked = blocked;
         public OperatorNotice? BlockNotice;
@@ -85,6 +93,12 @@ static class CompanionHarness
 
     static void StatusMapping()
     {
+        var held = Map(Pod + ",\"storage\":{\"held\":{\"sealed_takes_on_headset\":0},\"recording_minutes_remaining\":93},\"floor\":{\"offline_checkin_challenge\":\"proof-request\",\"last_scan_nonce\":\"previous-proof\",\"events_to_sync\":7,\"last_event_delivered_unix_s\":1796540100}");
+        Expect(held.Storage == (0L, 93L) && held.Challenge == "proof-request", "measured local storage and current scan reach the phone");
+        Expect(held.AcceptedNonce == "previous-proof" && Map(Pod).AcceptedNonce == "", "only the rig's persisted scan nonce is acknowledged");
+        Expect(held.Delivery == (7L, 1796540100L), "the rig supplies the queued event count and last delivery timestamp");
+        Expect(Map(Pod).Delivery == ((long?)null, (long?)null), "a legacy rig reports no delivery evidence");
+        Expect(Map(Pod).Storage == ((long?)null, (long?)null), "legacy rig storage remains unknown");
         var roles = "[" + Role("left_hand_camera", true, "1-1.1", "ready") + "," + Role("right_hand_camera", false, "", "") + ","
             + Role("left_hand_encoder", true, "1-1.3", "ready") + "," + Role("right_hand_encoder", true, "1-1.4", "") + "]";
         var attempts = "[{\"id\":\"ep-2\",\"stage\":\"failed\",\"outcome\":\"failed\",\"detail\":\"right camera: device was detached\","
@@ -140,9 +154,9 @@ static class CompanionHarness
 
         // Warnings before Start reach the phone by code.
         var warned = Map(Pod + "," + Attributed + ",\"roles\":" + readyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task
-            + ",\"warnings\":[{\"code\":\"slots_held\",\"who\":\"floor_manager\",\"args\":{\"held\":\"3\"}}]},\"headset\":{\"displayHz\":90.0,\"controllers\":[{\"side\":\"left\",\"connected\":true,\"tracked\":false,\"percent\":70}]}");
+            + ",\"warnings\":[{\"code\":\"slots_held\",\"who\":\"floor_manager\",\"args\":{\"held\":\"3\"}}]},\"headset\":{\"displayHz\":72.0,\"controllers\":[{\"side\":\"left\",\"connected\":true,\"tracked\":false,\"percent\":70}]}");
         Expect(warned.Block == null && warned.Warnings.Count == 2 && warned.Warnings[0].notice.Code == "controller_not_tracked"
-            && warned.Warnings[1].words.Headline == "Recordings are held by attempts awaiting review", "warnings to the phone: " + warned.Warnings.Count);
+            && warned.Warnings[1].words.Headline == "Recordings are held by attempts awaiting review", "warnings to the phone: " + string.Join(", ", warned.Warnings.Select(w => w.notice.Code)));
         var sealing = Map(Pod + "," + Attributed + ",\"attempts\":[{\"id\":\"ep-4\",\"stage\":\"sealing\",\"seal\":\"pending\",\"sealing_seconds\":130}]");
         Expect(sealing.Episodes[0].stage == HeadsetStatusMap.StageSealing && sealing.Sealing == 130 && sealing.Episodes[0].reason == "Sealing: Sealing for 2 min",
             "sealing reaches the phone with its time: " + sealing.Episodes[0]);
