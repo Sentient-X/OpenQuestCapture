@@ -308,14 +308,18 @@ namespace RealityLog.Rig
             Check("sx_rig_report_device", () => NativeReportDevice(Utf8(deviceJson)));
 
         /// <summary>
+        /// <c>sx_rig_offline_scan</c>: a collector's signed table scan, relayed from the paired
+        /// phone, answering the rig's offline check-in challenge. Throws when the rig refuses it.
+        /// </summary>
+        public static void OfflineScan(string proofJson) =>
+            Check("sx_rig_offline_scan", () => NativeOfflineScan(Utf8(proofJson)));
+
+        /// <summary>
         /// <c>sx_rig_phone_link</c>: the paired phone, <c>{}</c> while none is paired, else
         /// <c>{"collector_id": "&lt;principal id&gt;", "connected": bool}</c> (<c>""</c> from a phone
         /// paired before it named its person). Taken before <see cref="Open"/> too; the heartbeat
         /// carries it as <c>paired_phone</c> and a change beats at once (PhoneLinkReport, Companion.cs).
         /// </summary>
-        public static void OfflineScan(string proofJson) =>
-            Check("sx_rig_offline_scan", () => NativeOfflineScan(Utf8(proofJson)));
-
         public static void PhoneLink(string phoneJson) =>
             Check("sx_rig_phone_link", () => NativePhoneLink(Utf8(phoneJson)));
 

@@ -97,6 +97,15 @@ static class PodScreenHarness
         Expect(ready.Task == "fold towel" && ready.Progress == "1 of 2 credited · 1 awaiting review", "progress: " + ready.Progress);
         Expect(ready.Next == "a review verdict on the recorded episode", "next: " + ready.Next);
         Expect(ready.Link == "OK · heard 3 s ago" && ready.LinkTone == PodTone.Good, "link: " + ready.Link);
+        // The link line names only a backlog; the measurements themselves go to the phone as numbers.
+        string Backlog(int events, int takes) => Pod + "," + Attributed + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task + "}"
+            + ",\"floor\":{\"events_to_sync\":" + events + ",\"last_event_delivered_unix_s\":1796540100}"
+            + ",\"storage\":{\"held\":{\"sealed_takes_on_headset\":" + takes + "},\"recording_minutes_remaining\":93}";
+        var drained = Screen(Backlog(0, 0));
+        Expect(drained.Link == "OK · heard 3 s ago" && drained.EventsToSync == 0 && drained.LastEventUnix == 1796540100 && drained.RecordingMinutes == 93,
+            "nothing waiting: the link stays one short line: " + drained.Link);
+        var backlog = Screen(Backlog(7, 3));
+        Expect(backlog.Link == "OK · heard 3 s ago · 7 events to sync · 3 sealed takes on this headset", "a backlog is named: " + backlog.Link);
 
         Expect(!ready.StartBlocked && PodScreenBoard.StartBlocker(JObject.Parse("{" + Pod + "," + Attributed + "}")) == null, "ready: Start offered");
 

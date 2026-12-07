@@ -24,10 +24,13 @@ namespace RealityLog.Rig
         void Episode(string id, int stage, string reason, string fix);
         /// <summary>Each controller's charge, 0..100; null when it cannot be read.</summary>
         void Controllers(int? leftPct, int? rightPct);
-        /// <summary>A start now would certainly be refused; the blocker says why. The phone then offers no Start.</summary>
+        /// <summary>Sealed takes still on the headset, and recording minutes its free space holds; null when the rig does not say (an older rig).</summary>
         void LocalStorage(long? sealedTakes, long? minutes);
+        /// <summary>The rig's offline check-in challenge for the phone to sign, and the nonce of the last signed table scan the rig durably accepted.</summary>
         void ScanChallenge(string challenge, string acceptedNonce);
+        /// <summary>Operational events queued for the Factory, and the Unix second the last one was delivered; null when the rig does not say.</summary>
         void EventDelivery(long? queued, long? lastEvent);
+        /// <summary>A start now would certainly be refused; the blocker says why. The phone then offers no Start.</summary>
         void StartBlocked(bool blocked);
         /// <summary>The blocker's notice (after <see cref="Blocker"/>): its code, who acts (collector, floor_manager, technician), its arguments and words.</summary>
         void BlockerNotice(OperatorNotice notice, OperatorMessage words);

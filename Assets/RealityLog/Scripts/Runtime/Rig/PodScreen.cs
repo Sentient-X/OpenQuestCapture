@@ -1139,26 +1139,23 @@ namespace RealityLog.Rig
                 screen.Link = "waiting for the floor";
                 screen.LinkTone = PodTone.Warning;
             }
+            // The phone gets all four values as numbers (Companion.Write) and formats them in its
+            // own time zone. The headset's link line names only a backlog, so a healthy link stays
+            // one short line; low space is already the storage warning.
             var floor = status?["floor"] as JObject;
             if (floor?["events_to_sync"] is JValue { Type: JTokenType.Integer } queued)
-            {
                 screen.EventsToSync = (long)queued;
-                screen.Link += " · " + queued.ToString() + " events to sync";
-            }
             if (floor?["last_event_delivered_unix_s"] is JValue { Type: JTokenType.Integer } delivered && (long)delivered > 0 && (long)delivered <= 253402300799L)
-            {
                 screen.LastEventUnix = (long)delivered;
-                screen.Link += " · last event synced " + DateTimeOffset.FromUnixTimeSeconds((long)delivered).ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
-            }
             var storage = status?["storage"] as JObject;
             if (storage?["held"]?["sealed_takes_on_headset"] is JValue { Type: JTokenType.Integer } sealedTakes)
                 screen.SealedTakes = (long)sealedTakes;
             if (storage?["recording_minutes_remaining"] is JValue { Type: JTokenType.Integer } minutes)
                 screen.RecordingMinutes = (long)minutes;
-            if (screen.SealedTakes is long count)
-                screen.Link += " · " + count.ToString(CultureInfo.InvariantCulture) + " sealed here";
-            if (screen.RecordingMinutes is long room)
-                screen.Link += " · ~" + (room / 60.0).ToString("0.0", CultureInfo.InvariantCulture) + " h of space";
+            if (screen.EventsToSync is long events && events > 0)
+                screen.Link += " · " + events.ToString(CultureInfo.InvariantCulture) + " events to sync";
+            if (screen.SealedTakes is long takes && takes > 0)
+                screen.Link += " · " + takes.ToString(CultureInfo.InvariantCulture) + (takes == 1 ? " sealed take" : " sealed takes") + " on this headset";
             if (factory == null || !factory.ContainsKey("task"))
             {
                 screen.Task = "unknown until the Factory answers";
