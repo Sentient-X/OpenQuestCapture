@@ -143,6 +143,9 @@ namespace RealityLog.Rig
         [DllImport(Library, EntryPoint = "sx_rig_report_device")]
         private static extern int NativeReportDevice(byte[] deviceJson);
 
+        [DllImport(Library, EntryPoint = "sx_rig_offline_scan")]
+        private static extern int NativeOfflineScan(byte[] proofJson);
+
         [DllImport(Library, EntryPoint = "sx_rig_phone_link")]
         private static extern int NativePhoneLink(byte[] phoneJson);
 
@@ -193,6 +196,7 @@ namespace RealityLog.Rig
             throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeReportDevice(byte[] deviceJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeObserveTracking(byte[] trackingJson) => throw new DllNotFoundException(NotOnThisPlatform);
+        private static int NativeOfflineScan(byte[] proofJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativePhoneLink(byte[] phoneJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeAttachUsb(int fd, ushort vendorId, ushort productId, byte[] deviceName) =>
             throw new DllNotFoundException(NotOnThisPlatform);
@@ -302,6 +306,13 @@ namespace RealityLog.Rig
         /// </summary>
         public static void ReportDevice(string deviceJson) =>
             Check("sx_rig_report_device", () => NativeReportDevice(Utf8(deviceJson)));
+
+        /// <summary>
+        /// <c>sx_rig_offline_scan</c>: a collector's signed table scan, relayed from the paired
+        /// phone, answering the rig's offline check-in challenge. Throws when the rig refuses it.
+        /// </summary>
+        public static void OfflineScan(string proofJson) =>
+            Check("sx_rig_offline_scan", () => NativeOfflineScan(Utf8(proofJson)));
 
         /// <summary>
         /// <c>sx_rig_phone_link</c>: the paired phone, <c>{}</c> while none is paired, else

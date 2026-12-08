@@ -172,6 +172,12 @@ static class RigMainThreadHarness
         var stopRig = Regex.Matches(recording, @"\bStopRig\(").Count;
         Expect(stopRig == 2 && Body(recording, "void FinishStop(bool cutoff)").Contains("receipt = StopRig(dataPath, savedDirectory);"),
             "StopRig (sx_rig_stop) runs on the stop worker only");
+        // A refused start's session gets no receipt: the stored one belongs to the session that armed it.
+        var stopEpisode = Body(coordinator, "public string? StopEpisode(string? sessionName)");
+        Expect(stopEpisode.Contains("if (!episodeActive) return episodeReceiptSession == sessionName ? episodeReceiptJson : null;")
+            && stopEpisode.Contains("episodeReceiptSession = armedSession;")
+            && recording.Contains("rig.StopEpisode(sessionDirectoryName)"),
+            "a stop returns only its own session's rig receipt, never the previous take's");
         // Quit and destroy: the same stop as a press, Unity's thread waiting at most about 1 s
         // (Android counts 5 s held as an ANR; #79 left 3 s + 22 s + 8 s here and 10 s at ShutDown).
         var teardown = Body(recording, "private void StopForTeardown(string reason)");
