@@ -185,12 +185,12 @@ bash "$here/test_tracking_readiness.sh"
     "$repo/Assets/RealityLog/Scripts/Runtime/Rig/SelfRelaunch.cs"
 "$mono" "$out/self-relaunch-harness.exe"
 
-# BreakAlarm: any running headset with no take for 45 s since the last one ended says "Pod N, start now", louder from 60 s, back to back from 90 s, until a take records.
+# BreakAlarm: any running headset with no take for 45 s since the last one ended beeps softly, loudly from 60 s, the siren from 90 s (build 99), with the collector's first name after each beep and between the siren's bursts, until a take records; during a hardware fault it calls nobody by name.
 "$mono" "$csc" -nologo -nullable:enable -langversion:9 \
     -out:"$out/break-alarm-harness.exe" "$here/BreakAlarmHarness.cs" \
     "$repo/Assets/RealityLog/Scripts/Runtime/Rig/BreakAlarmPolicy.cs" \
     "$repo/Assets/RealityLog/Scripts/Runtime/Rig/BreakAlarmVoice.cs"
-"$mono" "$out/break-alarm-harness.exe" "$repo/Assets/RealityLog/Resources/sx_break_alarm_voice.bytes"
+"$mono" "$out/break-alarm-harness.exe"
 
 # OsControllerReport: the controllers' charge from OVRRemoteService's dumpsys text, and its cache.
 "$mono" "$csc" -nologo -nullable:enable -langversion:9 -r:"$facades/netstandard.dll" \
