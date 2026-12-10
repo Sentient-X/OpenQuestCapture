@@ -396,11 +396,12 @@ namespace RealityLog.Rig
         }
 
         /// <summary>
-        /// The hardware fault tone (owner, 2026-12-10, chosen by ear over a 3.1 kHz chirp and a
-        /// two-tone): a rising whoop, a 0.35 s sine sweep from 2.2 to 3.6 kHz with 3 ms edges. It sits
-        /// above the voices of a busy floor, where the ear is keenest, so it comes through a room of
-        /// people where the 420 Hz hum it replaced was lost; its moving pitch never reads as the break
-        /// alarm's pips or siren.
+        /// The hardware fault tone (owner, 2026-12-10, chosen by ear over a 3.1 kHz chirp, a
+        /// two-tone, a sine whoop and a 70 Hz-rough whoop; it must be past comfortable): a rising
+        /// whoop, a 0.35 s square-wave sweep from 2.2 to 3.6 kHz with 3 ms edges. It sits above the
+        /// voices of a busy floor, where the ear is keenest, and its square overtones make it buzz and
+        /// pierce, so it comes through a room of people where the 420 Hz hum it replaced was lost; its
+        /// moving pitch never reads as the break alarm's pips or siren.
         /// </summary>
         private static AudioClip BuildFaultTone()
         {
@@ -413,7 +414,8 @@ namespace RealityLog.Rig
                 var hz = 2200.0 + (3600.0 - 2200.0) * i / n;
                 phase += 2.0 * Math.PI * hz / Rate;
                 var envelope = Mathf.Min(1f, Mathf.Min(i, n - i) / edge);
-                samples[i] = 0.9f * envelope * (float)Math.Sin(phase);
+                // A square wave at 0.6 is about as loud as a full sine and carries the odd overtones.
+                samples[i] = 0.9f * envelope * (Math.Sin(phase) >= 0 ? 0.6f : -0.6f);
             }
             var clip = AudioClip.Create("HardwareAlarmTone", n, 1, Rate, false);
             clip.SetData(samples, 0);
