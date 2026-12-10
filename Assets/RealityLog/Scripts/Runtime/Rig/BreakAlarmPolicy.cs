@@ -76,8 +76,8 @@ namespace RealityLog.Rig
 
     /// <summary>
     /// The hardware fault alarm (owner, 2026-11-26): while a rig device stands failed or missing (a
-    /// camera, a gripper sensor recording on its wrist tags, the headset's own link to it), a low
-    /// tone, clearly unlike the break alarm's high pips and siren, beeps at a middling rate and slows
+    /// camera, a gripper sensor recording on its wrist tags, the headset's own link to it), a rising
+    /// whoop (2.2 to 3.6 kHz since build 133), clearly unlike the break alarm's pips and siren, sounds at a middling rate and slows
     /// down to once every <see cref="SlowestEverySeconds"/>: someone must deal with it, but the shift
     /// goes on, so it nags rather than shouts. The break alarm takes precedence while it sounds;
     /// this one fills the rest, a take recording included. Pure, no UnityEngine.

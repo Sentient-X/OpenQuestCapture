@@ -21,7 +21,7 @@ namespace RealityLog.Rig
     /// engine (<see cref="BreakAlarmNameVoice"/>), follows each beep, and at the siren alternates
     /// with its bursts (a <see cref="BurstSeconds"/> s burst, the name, a burst ...); with nobody
     /// named, or no engine, it is build 99's sound alone. Beside it, the hardware fault alarm
-    /// (<see cref="HardwareAlarmPolicy"/>): a low tone while a rig device stands failed or missing or
+    /// (<see cref="HardwareAlarmPolicy"/>): a rising whoop while a rig device stands failed or missing or
     /// the rig cannot open, slowing to once every 5 s. The two never mix up: while the hardware is at
     /// fault the pod only beeps the fault tone and nobody is called, since the machine holds it;
     /// every other idle, an operator's delay included, sounds the break alarm. The volume
@@ -396,22 +396,24 @@ namespace RealityLog.Rig
         }
 
         /// <summary>
-        /// The hardware fault tone: one low 420 Hz note with a soft attack and a long decay (0.45 s),
-        /// a triangle wave, so it reads as "something needs looking at", never as the break alarm's
-        /// high pips or siren.
+        /// The hardware fault tone (owner, 2026-12-10, chosen by ear over a 3.1 kHz chirp and a
+        /// two-tone): a rising whoop, a 0.35 s sine sweep from 2.2 to 3.6 kHz with 3 ms edges. It sits
+        /// above the voices of a busy floor, where the ear is keenest, so it comes through a room of
+        /// people where the 420 Hz hum it replaced was lost; its moving pitch never reads as the break
+        /// alarm's pips or siren.
         /// </summary>
         private static AudioClip BuildFaultTone()
         {
-            var n = (int)(0.45f * Rate);
+            var n = (int)(0.35f * Rate);
             var samples = new float[n];
+            var edge = Rate * 0.003f;
+            var phase = 0.0;
             for (var i = 0; i < n; i++)
             {
-                var t = (float)i / Rate;
-                var attack = Mathf.Min(1f, t / 0.02f);
-                var decay = Mathf.Exp(-t * 5f);
-                var phase = (420f * t) % 1f;
-                var triangle = 4f * Mathf.Abs(phase - 0.5f) - 1f;
-                samples[i] = 0.95f * attack * decay * triangle;
+                var hz = 2200.0 + (3600.0 - 2200.0) * i / n;
+                phase += 2.0 * Math.PI * hz / Rate;
+                var envelope = Mathf.Min(1f, Mathf.Min(i, n - i) / edge);
+                samples[i] = 0.9f * envelope * (float)Math.Sin(phase);
             }
             var clip = AudioClip.Create("HardwareAlarmTone", n, 1, Rate, false);
             clip.SetData(samples, 0);
