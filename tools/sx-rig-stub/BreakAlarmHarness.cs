@@ -71,6 +71,15 @@ static class BreakAlarmHarness
         Expect(p.Observe(9001, false, quiet: false) == BreakAlarmVerdict.Counting, "07:00: the clock starts again");
         Expect(p.Observe(9046, false, quiet: false) == BreakAlarmVerdict.Soft, "45 s after 07:00 with no take: the soft beep");
 
+        // A hardware fault holds the pod, not the person (owner, 2026-12-10): no name, only the fault beep.
+        var f = new BreakAlarmPolicy();
+        Expect(f.Observe(0, false) == BreakAlarmVerdict.Counting && f.Observe(50, false) == BreakAlarmVerdict.Soft, "an idle pod with healthy hardware calls the name at 45 s");
+        Expect(f.Observe(51, false, hardwareFault: true) == BreakAlarmVerdict.Off, "a device fails: the name stops at once (the fault alarm beeps)");
+        Expect(f.Observe(600, false, hardwareFault: true) == BreakAlarmVerdict.Off && f.IdleSeconds(600) == null, "however long the fault holds it, nobody is called and no clock runs");
+        Expect(f.Observe(601, false) == BreakAlarmVerdict.Counting, "the fault clears: the clock starts again");
+        Expect(f.Observe(645.9, false) == BreakAlarmVerdict.Counting && f.Observe(646, false) == BreakAlarmVerdict.Soft, "the collector has the whole 45 s grace before being called");
+        Expect(f.Observe(700, true, hardwareFault: true) == BreakAlarmVerdict.Off, "a fault during a take: no name either");
+
         // The hardware fault alarm (owner, 2026-11-26): a middling rate slowing to once every 5 s.
         var h = new HardwareAlarmPolicy();
         Expect(!h.Beep(0, faulted: false), "no fault: silent");

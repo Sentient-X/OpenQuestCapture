@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 using RealityLog.Common;
 using Debug = UnityEngine.Debug;
@@ -21,7 +22,10 @@ namespace RealityLog.Rig
     /// a <see cref="LoudPauseSeconds"/> s pause, then back to back. The times are the same as when it
     /// beeped. If the recorded phrases cannot be read, it falls back to a soft
     /// beep, a loud beep every <see cref="LoudBeepEverySeconds"/> s and a looping siren rather than stay silent. Beside it, the hardware fault alarm (<see cref="HardwareAlarmPolicy"/>):
-    /// a low tone while a rig device stands failed or missing, slowing to once every 5 s. From any
+    /// a low tone while a rig device stands failed or missing or the rig cannot open, slowing to once
+    /// every 5 s. The two never mix up (owner, 2026-12-10): while the hardware is at fault the pod
+    /// only beeps and nobody is called, since the machine holds it; every other idle, an operator's
+    /// delay included, calls the name. From any
     /// alarm's first sound the media volume is held at 70 % of its maximum, 50 % after five minutes
     /// ringing (<see cref="AlarmVolumePolicy"/>, owner 2026-11-26), and unmuted every quarter second, so
     /// the volume buttons cannot move it; the collector's volume is put back when every alarm stops. Only a take starting stops it, or the night
@@ -104,8 +108,9 @@ namespace RealityLog.Rig
             if (speakFor != null && !collecting) nameVoice.Clip(speakFor);
 
             var quiet = BreakAlarmPolicy.Quiet(DateTime.Now.Hour);
-            var verdict = policy.Observe(now, collecting, quiet);
             LookForFault(rig != null && rig.Enrolled, quiet);
+            // A hardware fault holds the pod, not the person: it beeps (below) and nobody is called.
+            var verdict = policy.Observe(now, collecting, quiet, hardwareFault: faulted);
             if (verdict >= BreakAlarmVerdict.Soft)
             {
                 if (verdict != last) Escalate(verdict, signedIn ?? collector ?? "nobody", policy.IdleSeconds(now) ?? 0);
@@ -113,9 +118,12 @@ namespace RealityLog.Rig
             }
             else if (last >= BreakAlarmVerdict.Soft)
             {
-                StopSiren(collecting ? "a take started recording" : "no shift runs now (01:00-07:00)");
+                StopSiren(collecting ? "a take started recording"
+                    : faulted ? "a hardware fault holds the rig, it beeps instead: " + faultWhat
+                    : "no shift runs now (01:00-07:00)");
             }
-            // The hardware fault alarm fills whatever the break alarm leaves, a take recording included.
+            // The hardware fault alarm fills whatever the break alarm leaves: an idle pod the fault
+            // holds, and a take recording.
             var faultBeep = hardware.Beep(now, faulted && verdict < BreakAlarmVerdict.Soft);
             if (faultBeep)
             {
@@ -130,8 +138,11 @@ namespace RealityLog.Rig
         }
 
         /// <summary>
-        /// Once a second: whether any rig device stands failed or missing on the pod card's own rows
-        /// (a camera, a gripper sensor recording on its wrist tags). Logs each change once.
+        /// Once a second: whether the rig's hardware is at fault: any rig device stands failed or
+        /// missing on the pod card's own rows (a camera, a gripper sensor recording on its wrist tags),
+        /// or the rig could not open (PodScreenBoard's rig_open_failed). Anything else that keeps a
+        /// pod idle, a refusal from the Factory or a USB prompt included, is the person's to act on and
+        /// calls them by name. Logs each change once.
         /// </summary>
         private void LookForFault(bool enrolled, bool quiet)
         {
@@ -143,10 +154,16 @@ namespace RealityLog.Rig
             {
                 try
                 {
-                    var screen = PodScreenBoard.Build(RigCoordinator.ParsedStatusOrDefault, null, false, liveness, DateTime.UtcNow);
-                    var failing = screen.Devices.Where(d => d.State is PodDeviceState.Failed or PodDeviceState.Missing).ToList();
+                    var status = RigCoordinator.ParsedStatusOrDefault;
+                    var screen = PodScreenBoard.Build(status, null, false, liveness, DateTime.UtcNow);
+                    var failing = screen.Devices.Where(d => d.State is PodDeviceState.Failed or PodDeviceState.Missing)
+                        .Select(d => d.Name + " " + d.Pill).ToList();
+                    if (status?["expected"] is JValue { Type: JTokenType.Boolean } expected && (bool)expected
+                        && !(status["open"] is JValue { Type: JTokenType.Boolean } open && (bool)open)
+                        && status["openError"] is JObject)
+                        failing.Add("rig did not open");
                     now = failing.Count > 0;
-                    what = string.Join(", ", failing.Select(d => d.Name + " " + d.Pill));
+                    what = string.Join(", ", failing);
                 }
                 catch (Exception ex)
                 {

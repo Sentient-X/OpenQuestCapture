@@ -48,11 +48,15 @@ namespace RealityLog.Rig
 
         /// <summary>
         /// One look. <paramref name="now"/> is a monotonic clock in seconds; <paramref name="collecting"/>
-        /// a take is recording or stopping; <paramref name="quiet"/> it is outside the shifts (<see cref="Quiet"/>).
+        /// a take is recording or stopping; <paramref name="quiet"/> it is outside the shifts (<see cref="Quiet"/>);
+        /// <paramref name="hardwareFault"/> a rig device stands failed or missing, or the rig cannot open
+        /// (owner, 2026-12-10: the machine, not the person, holds the pod, so the fault alarm beeps and
+        /// nobody is called by name). A fault stops the clock; once it clears, the collector has the
+        /// whole grace again before being called.
         /// </summary>
-        public BreakAlarmVerdict Observe(double now, bool collecting, bool quiet = false)
+        public BreakAlarmVerdict Observe(double now, bool collecting, bool quiet = false, bool hardwareFault = false)
         {
-            if (collecting || quiet)
+            if (collecting || quiet || hardwareFault)
             {
                 idleSince = null;
                 return BreakAlarmVerdict.Off;
