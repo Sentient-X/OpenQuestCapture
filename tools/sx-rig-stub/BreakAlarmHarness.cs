@@ -1,6 +1,6 @@
 // Host check of Assets/RealityLog/Scripts/Runtime/Rig/BreakAlarmPolicy.cs: any running headset with no
-// take for 30 s since the last one ended (good or failed) sounds the siren at full volume at once,
-// until a take records; a hardware fault holds it silent (the fault tone beeps instead). Signing in or
+// take for 45 s since the last one ended (good or failed) beeps softly, loudly from 60 s and sounds the
+// siren from 90 s (build 99, OQC #67), until a take records; a hardware fault holds it silent (the fault tone beeps instead). Signing in or
 // out, the headset on or off and a rig refusing Start change nothing. And of BreakAlarmVoice.cs: the
 // first name it calls between the siren's bursts, and the speech engine's WAV it reads the name from.
 // Run by test_binding.sh; not part of the Unity project.
@@ -18,46 +18,52 @@ static class BreakAlarmHarness
         var p = new BreakAlarmPolicy();
         BreakAlarmVerdict Look(double t, bool collecting = false) => p.Observe(t, collecting);
 
-        Expect(BreakAlarmPolicy.GraceSeconds == 30.0, "the grace is 30 s");
+        Expect(BreakAlarmPolicy.GraceSeconds == 45.0, "the grace is 45 s (build 99, OQC #67)");
+        Expect(BreakAlarmPolicy.LoudAfterSeconds == 60.0 && BreakAlarmPolicy.SirenAfterSeconds == 90.0, "loud beep from 60 s, siren from 90 s");
 
         Expect(Look(0) == BreakAlarmVerdict.Counting, "the app starts with no take: the clock starts, nobody signed in or not");
-        Expect(Look(29.9) == BreakAlarmVerdict.Counting, "29.9 s: quiet");
-        Expect(Look(30) == BreakAlarmVerdict.Sounding, "30 s with no take since the app started: the siren, at once, no gentle stage");
-        Expect(Look(600) == BreakAlarmVerdict.Sounding, "it keeps sounding while nothing records");
+        Expect(Look(44.9) == BreakAlarmVerdict.Counting, "44.9 s: quiet");
+        Expect(Look(45) == BreakAlarmVerdict.Soft, "45 s with no take since the app started: soft beep");
+        Expect(Look(60) == BreakAlarmVerdict.Loud, "60 s: loud beep");
+        Expect(Look(90) == BreakAlarmVerdict.Siren, "90 s: siren");
+        Expect(Look(600) == BreakAlarmVerdict.Siren, "it keeps sounding the siren while nothing records");
         Expect(Look(601, collecting: true) == BreakAlarmVerdict.Off, "a take starts: silent");
         Expect(p.IdleSeconds(601) == null, "recording: no clock");
         Expect(Look(2000, collecting: true) == BreakAlarmVerdict.Off, "a long take never alarms");
 
         Expect(Look(2001) == BreakAlarmVerdict.Counting, "the take ends (good or failed): the clock starts from its end");
-        Expect(Look(2025) == BreakAlarmVerdict.Counting, "24 s between takes: quiet");
-        Expect(Math.Abs(p.IdleSeconds(2025)!.Value - 24) < 1e-9, "the idle seconds count from the take's end");
-        Expect(Look(2028, collecting: true) == BreakAlarmVerdict.Off, "next take within the grace: never sounded");
+        Expect(Look(2030) == BreakAlarmVerdict.Counting, "29 s between takes: quiet");
+        Expect(Math.Abs(p.IdleSeconds(2030)!.Value - 29) < 1e-9, "the idle seconds count from the take's end");
+        Expect(Look(2035, collecting: true) == BreakAlarmVerdict.Off, "next take within the grace: never sounded");
 
         // A refused Start never leaves idle: the clock keeps the last take's end (Pod 1, 2026-11-24:
         // 89 s idle with refusals and no sound on build 96).
         Expect(Look(2100) == BreakAlarmVerdict.Counting, "a fresh idle spell starts at the take's end");
         Expect(Look(2120) == BreakAlarmVerdict.Counting, "refused starts in between change nothing");
-        Expect(Look(2130) == BreakAlarmVerdict.Sounding, "30 s after the last take: the siren, whatever was refused");
-        Expect(Look(2131, collecting: true) == BreakAlarmVerdict.Off, "only a take silences it");
+        Expect(Look(2145) == BreakAlarmVerdict.Soft, "45 s after the last take: soft beep, whatever was refused");
+        Expect(Look(2160) == BreakAlarmVerdict.Loud, "60 s: loud beep");
+        Expect(Look(2189.9) == BreakAlarmVerdict.Loud, "89.9 s: still the loud beep");
+        Expect(Look(2190) == BreakAlarmVerdict.Siren, "90 s: siren");
+        Expect(Look(2191, collecting: true) == BreakAlarmVerdict.Off, "only a take silences it");
 
         // No shift from 01:00 to 07:00 (owner, 2026-11-25): silent, and the clock starts again at 07:00.
         Expect(!BreakAlarmPolicy.Quiet(0) && BreakAlarmPolicy.Quiet(1) && BreakAlarmPolicy.Quiet(6) && !BreakAlarmPolicy.Quiet(7), "quiet from 01:00 until 07:00");
         Expect(!BreakAlarmPolicy.Quiet(13) && !BreakAlarmPolicy.Quiet(19) && !BreakAlarmPolicy.Quiet(23), "every shift hour can sound");
         Expect(p.Observe(3000, false, quiet: false) == BreakAlarmVerdict.Counting, "00:59, idle: counting");
-        Expect(p.Observe(3100, false, quiet: false) == BreakAlarmVerdict.Sounding, "idle 100 s at 00:59: sounding");
+        Expect(p.Observe(3100, false, quiet: false) == BreakAlarmVerdict.Siren, "idle 100 s at 00:59: siren");
         Expect(p.Observe(3101, false, quiet: true) == BreakAlarmVerdict.Off, "01:00: silent at once");
         Expect(p.IdleSeconds(3101) == null, "the night keeps no clock");
         Expect(p.Observe(9000, false, quiet: true) == BreakAlarmVerdict.Off, "all night: silent");
         Expect(p.Observe(9001, false, quiet: false) == BreakAlarmVerdict.Counting, "07:00: the clock starts again");
-        Expect(p.Observe(9031, false, quiet: false) == BreakAlarmVerdict.Sounding, "30 s after 07:00 with no take: the siren");
+        Expect(p.Observe(9046, false, quiet: false) == BreakAlarmVerdict.Soft, "45 s after 07:00 with no take: the soft beep");
 
-        // A hardware fault holds the pod, not the person (owner, 2026-12-10): no siren or name, only the fault beep.
+        // A hardware fault holds the pod, not the person (owner, 2026-12-10): no break alarm or name, only the fault beep.
         var f = new BreakAlarmPolicy();
-        Expect(f.Observe(0, false) == BreakAlarmVerdict.Counting && f.Observe(35, false) == BreakAlarmVerdict.Sounding, "an idle pod with healthy hardware sounds at 30 s");
-        Expect(f.Observe(36, false, hardwareFault: true) == BreakAlarmVerdict.Off, "a device fails: the siren and name stop at once (the fault alarm beeps)");
+        Expect(f.Observe(0, false) == BreakAlarmVerdict.Counting && f.Observe(95, false) == BreakAlarmVerdict.Siren, "an idle pod with healthy hardware reaches the siren");
+        Expect(f.Observe(96, false, hardwareFault: true) == BreakAlarmVerdict.Off, "a device fails: the siren and name stop at once (the fault alarm beeps)");
         Expect(f.Observe(600, false, hardwareFault: true) == BreakAlarmVerdict.Off && f.IdleSeconds(600) == null, "however long the fault holds it, nobody is called and no clock runs");
         Expect(f.Observe(601, false) == BreakAlarmVerdict.Counting, "the fault clears: the clock starts again");
-        Expect(f.Observe(630.9, false) == BreakAlarmVerdict.Counting && f.Observe(631, false) == BreakAlarmVerdict.Sounding, "the collector has the whole 30 s grace before the siren");
+        Expect(f.Observe(645.9, false) == BreakAlarmVerdict.Counting && f.Observe(646, false) == BreakAlarmVerdict.Soft, "the collector has the whole 45 s grace before the first beep");
         Expect(f.Observe(700, true, hardwareFault: true) == BreakAlarmVerdict.Off, "a fault during a take: no siren either");
 
         // The hardware fault alarm (owner, 2026-11-26): a middling rate slowing to once every 5 s.
@@ -76,12 +82,12 @@ static class BreakAlarmHarness
         Expect(!h.Beep(160.1, faulted: false), "the fault clears: silent");
         Expect(h.Beep(170, faulted: true) && !h.Beep(170.5, faulted: true) && h.Beep(171, faulted: true), "a new fault starts again at the middling rate");
 
-        // The volume: the break alarm at the maximum (owner, 2026-12-10, as the first build's siren);
-        // the fault tone at 70 %, 50 % after five minutes ringing (owner, 2026-11-26).
+        // The volume: the break alarm at 70 % from its loud beep on, as build 99 held it; the fault
+        // tone at 70 %, 50 % after five minutes ringing (owner, 2026-11-26).
         var v = new AlarmVolumePolicy();
         Expect(v.Fraction(0, sounding: false) == null, "no alarm: the collector's volume");
-        Expect(v.Fraction(10, sounding: true, breakAlarm: true) == 1.0, "the break alarm holds the maximum");
-        Expect(v.Fraction(400, sounding: true, breakAlarm: true) == 1.0, "and keeps it however long it sounds");
+        Expect(v.Fraction(10, sounding: true, breakAlarm: true) == 0.7, "the break alarm holds 70 %");
+        Expect(v.Fraction(400, sounding: true, breakAlarm: true) == 0.7, "and keeps 70 % however long it sounds");
         var w = new AlarmVolumePolicy();
         Expect(w.Fraction(10, sounding: true) == 0.7, "the fault tone starts at 70 %");
         Expect(w.Fraction(309.9, sounding: true) == 0.7, "still 70 % at 4:59");

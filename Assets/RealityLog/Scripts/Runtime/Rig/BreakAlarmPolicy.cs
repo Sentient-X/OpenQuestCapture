@@ -2,24 +2,28 @@
 
 namespace RealityLog.Rig
 {
-    /// <summary>Where the break alarm stands after one look.</summary>
+    /// <summary>Where the break alarm stands after one look; it climbs as the idle time grows.</summary>
     public enum BreakAlarmVerdict
     {
         /// <summary>A take is recording or stopping, it is outside the shifts, or a hardware fault holds the pod: silent, no clock running.</summary>
         Off,
         /// <summary>Nothing records, for less than <see cref="BreakAlarmPolicy.GraceSeconds"/>: the clock runs, silent.</summary>
         Counting,
-        /// <summary>From <see cref="BreakAlarmPolicy.GraceSeconds"/>: the siren at full volume, with the person's name between its bursts.</summary>
-        Sounding,
+        /// <summary>From <see cref="BreakAlarmPolicy.GraceSeconds"/>: a soft beep every 5 s.</summary>
+        Soft,
+        /// <summary>From <see cref="BreakAlarmPolicy.LoudAfterSeconds"/>: a loud beep every 2 s, the volume held.</summary>
+        Loud,
+        /// <summary>From <see cref="BreakAlarmPolicy.SirenAfterSeconds"/>: the siren, the volume held.</summary>
+        Siren,
     }
 
     /// <summary>
     /// The floor's rule (owner, 2026-11-24): any running headset with no take for more than
     /// <see cref="GraceSeconds"/> since the last one ended (good or failed) sounds, loud enough to hear
-    /// from the corner of the room. Since build 133 (owner, 2026-12-10: the stepped alarm of
-    /// 2026-11-24..12-09, quiet at 45 s, loud at 60 s, back to back at 90 s, was too slow) it is the
-    /// first build's alarm again, the siren at full volume from 30 s, at once (what it sounds like
-    /// is <see cref="BreakAlarm"/>'s). Nothing but a take silences it: not signing out, not taking the
+    /// from the corner of the room, and climbs at 45 s, 60 s and 90 s: a soft beep, a loud beep, the
+    /// siren. Build 133 (owner, 2026-12-10) puts back exactly build 99's alarm (OQC #67), with the
+    /// person's name after each beep and between the siren's bursts (what it sounds like is
+    /// <see cref="BreakAlarm"/>'s). Nothing but a take silences it: not signing out, not taking the
     /// headset off (the presence sensor is held closed on the floor's keep-awake pods anyway), not a
     /// rig refusing Start (a refusal is still time without recording; builds 90–96 stayed silent for
     /// all three, and Pod 1 on 96 sat 89 s idle without a sound). A Start the rig refuses never left
@@ -30,7 +34,9 @@ namespace RealityLog.Rig
     /// </summary>
     public sealed class BreakAlarmPolicy
     {
-        public const double GraceSeconds = 30.0;
+        public const double GraceSeconds = 45.0;
+        public const double LoudAfterSeconds = 60.0;
+        public const double SirenAfterSeconds = 90.0;
         /// <summary>The first local hour with no shift (the 19–01 shift's end).</summary>
         public const int QuietFromHour = 1;
         /// <summary>The first local hour of the morning shift.</summary>
@@ -58,7 +64,10 @@ namespace RealityLog.Rig
             }
             idleSince ??= now;
             var idle = now - idleSince.Value;
-            return idle >= GraceSeconds ? BreakAlarmVerdict.Sounding : BreakAlarmVerdict.Counting;
+            return idle >= SirenAfterSeconds ? BreakAlarmVerdict.Siren
+                : idle >= LoudAfterSeconds ? BreakAlarmVerdict.Loud
+                : idle >= GraceSeconds ? BreakAlarmVerdict.Soft
+                : BreakAlarmVerdict.Counting;
         }
 
         /// <summary>Seconds since the last take ended (or the app started); null while a take records.</summary>
@@ -106,14 +115,14 @@ namespace RealityLog.Rig
     }
 
     /// <summary>
-    /// How loud an alarm holds the headset. The break alarm: the media stream's maximum, as the first
-    /// build's siren did (owner, 2026-12-10). The hardware fault tone (owner, 2026-11-26): 70 % from
-    /// its first sound, 50 % once it has rung for <see cref="QuieterAfterSeconds"/> without a break.
-    /// Pure, no UnityEngine.
+    /// How loud an alarm holds the headset. The break alarm from its loud beep on: 70 % of the media
+    /// stream's maximum, as build 99 held it (owner, 2026-11-24; again 2026-12-10). The hardware
+    /// fault tone (owner, 2026-11-26): 70 % from its first sound, 50 % once it has rung for
+    /// <see cref="QuieterAfterSeconds"/> without a break. Pure, no UnityEngine.
     /// </summary>
     public sealed class AlarmVolumePolicy
     {
-        public const double BreakFraction = 1.0;
+        public const double BreakFraction = 0.7;
         public const double StartFraction = 0.7;
         public const double LaterFraction = 0.5;
         public const double QuieterAfterSeconds = 300.0;
