@@ -185,7 +185,7 @@ bash "$here/test_tracking_readiness.sh"
     "$repo/Assets/RealityLog/Scripts/Runtime/Rig/SelfRelaunch.cs"
 "$mono" "$out/self-relaunch-harness.exe"
 
-# BreakAlarm: any running headset with no take for 45 s since the last one ended beeps softly, loudly from 60 s, the siren from 90 s (build 99), with the collector's first name after each beep and between the siren's bursts, until a take records; a hardware fault only beeps the fault tone.
+# BreakAlarm: any running headset with no take for 45 s since the last one ended beeps softly, loudly from 60 s, the siren from 90 s (build 99), with the collector's first name after each beep and between the siren's bursts, until a take records; during a hardware fault it calls nobody by name.
 "$mono" "$csc" -nologo -nullable:enable -langversion:9 \
     -out:"$out/break-alarm-harness.exe" "$here/BreakAlarmHarness.cs" \
     "$repo/Assets/RealityLog/Scripts/Runtime/Rig/BreakAlarmPolicy.cs" \

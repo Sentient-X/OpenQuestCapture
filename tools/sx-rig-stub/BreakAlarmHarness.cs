@@ -1,6 +1,6 @@
 // Host check of Assets/RealityLog/Scripts/Runtime/Rig/BreakAlarmPolicy.cs: any running headset with no
 // take for 45 s since the last one ended (good or failed) beeps softly, loudly from 60 s and sounds the
-// siren from 90 s (build 99, OQC #67), until a take records; a hardware fault holds it silent (the fault tone beeps instead). Signing in or
+// siren from 90 s (build 99, OQC #67), until a take records; a hardware fault only keeps the name out (BreakAlarm). Signing in or
 // out, the headset on or off and a rig refusing Start change nothing. And of BreakAlarmVoice.cs: the
 // first name it calls between the siren's bursts, and the speech engine's WAV it reads the name from.
 // Run by test_binding.sh; not part of the Unity project.
@@ -57,42 +57,6 @@ static class BreakAlarmHarness
         Expect(p.Observe(9001, false, quiet: false) == BreakAlarmVerdict.Counting, "07:00: the clock starts again");
         Expect(p.Observe(9046, false, quiet: false) == BreakAlarmVerdict.Soft, "45 s after 07:00 with no take: the soft beep");
 
-        // A hardware fault holds the pod, not the person (owner, 2026-12-10): no break alarm or name, only the fault beep.
-        var f = new BreakAlarmPolicy();
-        Expect(f.Observe(0, false) == BreakAlarmVerdict.Counting && f.Observe(95, false) == BreakAlarmVerdict.Siren, "an idle pod with healthy hardware reaches the siren");
-        Expect(f.Observe(96, false, hardwareFault: true) == BreakAlarmVerdict.Off, "a device fails: the siren and name stop at once (the fault alarm beeps)");
-        Expect(f.Observe(600, false, hardwareFault: true) == BreakAlarmVerdict.Off && f.IdleSeconds(600) == null, "however long the fault holds it, nobody is called and no clock runs");
-        Expect(f.Observe(601, false) == BreakAlarmVerdict.Counting, "the fault clears: the clock starts again");
-        Expect(f.Observe(645.9, false) == BreakAlarmVerdict.Counting && f.Observe(646, false) == BreakAlarmVerdict.Soft, "the collector has the whole 45 s grace before the first beep");
-        Expect(f.Observe(700, true, hardwareFault: true) == BreakAlarmVerdict.Off, "a fault during a take: no siren either");
-
-        // The hardware fault alarm (owner, 2026-11-26): a middling rate slowing to once every 5 s.
-        var h = new HardwareAlarmPolicy();
-        Expect(!h.Beep(0, faulted: false), "no fault: silent");
-        var beeps = new System.Collections.Generic.List<double>();
-        for (var t = 100.0; t < 160.0; t += 0.25) if (h.Beep(t, faulted: true)) beeps.Add(t);
-        Expect(beeps.Count > 0 && beeps[0] == 100.0, "a fault beeps at once");
-        Expect(Math.Abs(beeps[1] - beeps[0] - HardwareAlarmPolicy.FirstEverySeconds) < 0.26, "first wait about 1 s: " + (beeps[1] - beeps[0]));
-        var gaps = new System.Collections.Generic.List<double>();
-        for (var i = 1; i < beeps.Count; i++) gaps.Add(beeps[i] - beeps[i - 1]);
-        var slowing = true;
-        for (var i = 1; i < gaps.Count; i++) if (gaps[i] < gaps[i - 1] - 1e-9) slowing = false;
-        Expect(slowing, "it only slows down: " + string.Join(", ", gaps));
-        Expect(Math.Abs(gaps[gaps.Count - 1] - 5.0) < 0.26, "it settles at once every 5 s: " + gaps[gaps.Count - 1]);
-        Expect(!h.Beep(160.1, faulted: false), "the fault clears: silent");
-        Expect(h.Beep(170, faulted: true) && !h.Beep(170.5, faulted: true) && h.Beep(171, faulted: true), "a new fault starts again at the middling rate");
-
-        // The volume: the break alarm at 70 % from its loud beep on, as build 99 held it; the fault
-        // tone at 70 %, 50 % after five minutes ringing (owner, 2026-11-26).
-        var v = new AlarmVolumePolicy();
-        Expect(v.Fraction(0, sounding: false) == null, "no alarm: the collector's volume");
-        Expect(v.Fraction(10, sounding: true, breakAlarm: true) == 0.7, "the break alarm holds 70 %");
-        Expect(v.Fraction(400, sounding: true, breakAlarm: true) == 0.7, "and keeps 70 % however long it sounds");
-        var w = new AlarmVolumePolicy();
-        Expect(w.Fraction(10, sounding: true) == 0.7, "the fault tone starts at 70 %");
-        Expect(w.Fraction(309.9, sounding: true) == 0.7, "still 70 % at 4:59");
-        Expect(w.Fraction(310, sounding: true) == 0.5, "50 % from five minutes ringing");
-        Expect(w.Fraction(311, sounding: false) == null && w.Fraction(312, sounding: true) == 0.7, "a break in the ringing starts again at 70 %");
 
         // It calls the person by first name: the floor's collector, else the paired phone's.
         Expect(BreakAlarmVoice.FirstName("Rahul Kumar") == "Rahul" && BreakAlarmVoice.FirstName("  priya ") == "priya", "\"Rahul Kumar\" is called \"Rahul\"");
