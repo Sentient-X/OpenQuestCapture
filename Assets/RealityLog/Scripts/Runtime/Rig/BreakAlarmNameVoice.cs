@@ -9,12 +9,12 @@ using RealityLog.Common;
 namespace RealityLog.Rig
 {
     /// <summary>
-    /// The break alarm's spoken name (owner, 2026-12-10: say the person, not "start now"): the
-    /// headset's own text-to-speech engine (android.speech.tts; on the Quest, HzOS Text-to-Speech)
+    /// The break alarm's spoken name (owner, 2026-12-10: call the person between the siren's bursts):
+    /// the headset's own text-to-speech engine (android.speech.tts; on the Quest, HzOS Text-to-Speech)
     /// writes the first name once to a WAV under the app's files, and <see cref="BreakAlarmVoice.ReadWav"/>
-    /// reads it back into a clip the alarm plays like its recorded phrases, on the same source at the
-    /// same held volume. Never blocks: <see cref="Clip"/> answers null until the clip is ready, and
-    /// for good once the engine or the name fails, so the alarm says the pod phrase. Only the current
+    /// reads it back into a clip the alarm plays on the siren's source at the same held volume.
+    /// Never blocks: <see cref="Clip"/> answers null until the clip is ready, and for good once the
+    /// engine or the name fails, so the siren sounds alone. Only the current
     /// name's file is kept; a new name deletes the others. Main thread only.
     /// </summary>
     public sealed class BreakAlarmNameVoice : IDisposable
@@ -67,7 +67,7 @@ namespace RealityLog.Rig
             if (Time.unscaledTime - requestedAt > SynthesisSeconds)
             {
                 failed = true;
-                Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: the speech engine wrote no \"{firstName}\" in {SynthesisSeconds:F0} s; it says the pod phrase");
+                Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: the speech engine wrote no \"{firstName}\" in {SynthesisSeconds:F0} s; the siren sounds alone");
             }
 #endif
             return null;
@@ -123,13 +123,13 @@ namespace RealityLog.Rig
                 if (asked != Success)
                 {
                     failed = true;
-                    Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: the speech engine refused to say \"{name}\" ({asked}); it says the pod phrase");
+                    Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: the speech engine refused to say \"{name}\" ({asked}); the siren sounds alone");
                 }
             }
             catch (Exception ex)
             {
                 failed = true;
-                Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: cannot ask the speech engine for \"{name}\": {ex.Message}; it says the pod phrase");
+                Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: cannot ask the speech engine for \"{name}\": {ex.Message}; the siren sounds alone");
             }
         }
 
@@ -155,7 +155,7 @@ namespace RealityLog.Rig
         private void Dead(string why)
         {
             engineDead = true;
-            Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: {why}; it says the pod phrase");
+            Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: {why}; the siren sounds alone");
         }
 
         /// <summary>TextToSpeech.OnInitListener: called on the Android main thread.</summary>

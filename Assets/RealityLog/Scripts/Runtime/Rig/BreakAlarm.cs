@@ -13,22 +13,18 @@ namespace RealityLog.Rig
     /// <summary>
     /// Sounds from any running headset once the last take (good or failed) ended more than
     /// <see cref="BreakAlarmPolicy.GraceSeconds"/> ago, signed in or not, worn or not (the rule is
-    /// <see cref="BreakAlarmPolicy"/>'s). It speaks the first name of the person the pod records for
-    /// (owner, 2026-12-10, build 133: the floor's collector, else the paired phone's person; spoken
-    /// by the headset's speech engine, <see cref="BreakAlarmNameVoice"/>), or with nobody named, or
-    /// no engine, "Pod N, start now", the headset's own pod number (owner, 2026-11-25: a beep is
-    /// annoying and says nothing; <see cref="BreakAlarmVoice"/>), always at full level, over and
-    /// over, quickening as the idle time grows: every <see cref="SoftBeepEverySeconds"/> s, then with
-    /// a <see cref="LoudPauseSeconds"/> s pause, then back to back. The times are the same as when it
-    /// beeped. If the recorded phrases cannot be read, it falls back to a soft
-    /// beep, a loud beep every <see cref="LoudBeepEverySeconds"/> s and a looping siren rather than stay silent. Beside it, the hardware fault alarm (<see cref="HardwareAlarmPolicy"/>):
-    /// a low tone while a rig device stands failed or missing or the rig cannot open, slowing to once
-    /// every 5 s. The two never mix up (owner, 2026-12-10): while the hardware is at fault the pod
-    /// only beeps and nobody is called, since the machine holds it; every other idle, an operator's
-    /// delay included, calls the name. From any
-    /// alarm's first sound the media volume is held at 70 % of its maximum, 50 % after five minutes
-    /// ringing (<see cref="AlarmVolumePolicy"/>, owner 2026-11-26), and unmuted every quarter second, so
-    /// the volume buttons cannot move it; the collector's volume is put back when every alarm stops. Only a take starting stops it, or the night
+    /// <see cref="BreakAlarmPolicy"/>'s). Since build 133 (owner, 2026-12-10) it is the first build's
+    /// alarm again, at once and at the media stream's maximum: the harsh two-tone siren, and when the
+    /// pod records for a named person (the floor's collector, else the paired phone's person) their
+    /// first name between its bursts, back to back (a <see cref="BurstSeconds"/> s burst, the name,
+    /// a burst ...), spoken by the headset's speech engine (<see cref="BreakAlarmNameVoice"/>). With
+    /// nobody named, or no engine, the siren loops alone. Beside it, the hardware fault alarm
+    /// (<see cref="HardwareAlarmPolicy"/>): a low tone while a rig device stands failed or missing or
+    /// the rig cannot open, slowing to once every 5 s. The two never mix up: while the hardware is at
+    /// fault the pod only beeps and nobody is called, since the machine holds it; every other idle,
+    /// an operator's delay included, sounds the siren and calls the name. The volume
+    /// (<see cref="AlarmVolumePolicy"/>) is held, and unmuted every quarter second, so the volume
+    /// buttons cannot move it; the collector's volume is put back when every alarm stops. Only a take starting stops it, or the night
     /// with no shift (01:00–07:00 local, <see cref="BreakAlarmPolicy.Quiet"/>). Sound only: no controller vibration, so the gripper
     /// switch's hold pulse (RigCoordinator) still reads as itself. Every change logs one line,
     /// <c>[RealityLog] break alarm: ...</c>. Auto-bootstraps; no scene wiring.
@@ -39,15 +35,12 @@ namespace RealityLog.Rig
         private const int StreamMusic = 3;      // android.media.AudioManager.STREAM_MUSIC (Unity's output)
         private const int AdjustUnmute = 100;   // android.media.AudioManager.ADJUST_UNMUTE
         private const int Rate = 44100;
-        private const float SoftBeepEverySeconds = 5f;
-        private const float LoudBeepEverySeconds = 2f;
-        private const float SoftBeepVolume = 0.35f;
         /// <summary>How often the rig's devices are read for a hardware fault.</summary>
         private const float FaultLookSeconds = 1f;
-        /// <summary>The silence between two phrases at the second level.</summary>
-        private const float LoudPauseSeconds = 1f;
-        /// <summary>The silence between two phrases at the top level: back to back.</summary>
-        private const float SirenPauseSeconds = 0.25f;
+        /// <summary>One siren burst between two calls of the name: one cycle of the siren.</summary>
+        private const float BurstSeconds = 1f;
+        /// <summary>The breath after the name before the next burst.</summary>
+        private const float AfterNameSeconds = 0.15f;
 
         private readonly BreakAlarmPolicy policy = new();
         private readonly HardwareAlarmPolicy hardware = new();
@@ -60,13 +53,14 @@ namespace RealityLog.Rig
         private BreakAlarmVerdict last = BreakAlarmVerdict.Off;
         private float lastLook = float.NegativeInfinity;
         private AudioSource? siren;
-        private AudioClip? beep;
-        private float nextBeep = float.NegativeInfinity;
-        private AudioClip? phrase;
-        private string? phraseFor;
-        private string phraseWords = "";
-        private string podWords = "";
-        private float phraseEnds = float.NegativeInfinity;
+        private AudioClip? sirenClip;
+        /// <summary>When the next burst or name may start; the name follows a burst, a burst the name.</summary>
+        private float nextSound = float.NegativeInfinity;
+        private bool nameNext;
+        /// <summary>The siren loops alone on the source (nobody to call).</summary>
+        private bool looping;
+        /// <summary>What the alarm says now, for the log: the name, or "" for the siren alone.</summary>
+        private string calling = "";
         private readonly BreakAlarmNameVoice nameVoice = new();
         /// <summary>The first name the alarm calls out now; null when nobody is named.</summary>
         private string? speakFor;
@@ -111,12 +105,12 @@ namespace RealityLog.Rig
             LookForFault(rig != null && rig.Enrolled, quiet);
             // A hardware fault holds the pod, not the person: it beeps (below) and nobody is called.
             var verdict = policy.Observe(now, collecting, quiet, hardwareFault: faulted);
-            if (verdict >= BreakAlarmVerdict.Soft)
+            if (verdict == BreakAlarmVerdict.Sounding)
             {
-                if (verdict != last) Escalate(verdict, signedIn ?? collector ?? "nobody", policy.IdleSeconds(now) ?? 0);
-                Play(verdict);
+                if (last != BreakAlarmVerdict.Sounding) Begin(signedIn ?? collector ?? "nobody", policy.IdleSeconds(now) ?? 0);
+                Play();
             }
-            else if (last >= BreakAlarmVerdict.Soft)
+            else if (last == BreakAlarmVerdict.Sounding)
             {
                 StopSiren(collecting ? "a take started recording"
                     : faulted ? "a hardware fault holds the rig, it beeps instead: " + faultWhat
@@ -124,14 +118,13 @@ namespace RealityLog.Rig
             }
             // The hardware fault alarm fills whatever the break alarm leaves: an idle pod the fault
             // holds, and a take recording.
-            var faultBeep = hardware.Beep(now, faulted && verdict < BreakAlarmVerdict.Soft);
-            if (faultBeep)
+            var breakSounding = verdict == BreakAlarmVerdict.Sounding;
+            if (hardware.Beep(now, faulted && !breakSounding))
             {
                 faultTone ??= BuildFaultTone();
                 Source().PlayOneShot(faultTone, 1f);
             }
-            var sounding = verdict >= BreakAlarmVerdict.Soft || (faulted && verdict < BreakAlarmVerdict.Soft);
-            if (volume.Fraction(now, sounding) is double fraction) HoldVolume((float)fraction);
+            if (volume.Fraction(now, breakSounding || faulted, breakSounding) is double fraction) HoldVolume((float)fraction);
             else RestoreVolume();
             if (signedIn != null) collector = signedIn;
             last = verdict;
@@ -179,47 +172,69 @@ namespace RealityLog.Rig
             faultWhat = what;
         }
 
-        /// <summary>The alarm starts or climbs a level: one log line, and the collector's volume kept to put back.</summary>
-        private void Escalate(BreakAlarmVerdict level, string who, double idle)
+        /// <summary>The alarm starts: one log line; the burst comes first, then the name.</summary>
+        private void Begin(string who, double idle)
         {
             Sounding = true;
-            var speaks = Phrase() != null;
-            // A phrase already in the air finishes; the new level's pace starts after it.
-            nextBeep = phraseEnds;
-            if (!speaks && level != BreakAlarmVerdict.Siren && siren != null) siren.Stop();
-            Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: {level.ToString().ToLowerInvariant()}; no take for " +
-                $"{idle:F0} s since the last one ended (collector {who}); " +
-                (speaks ? $"saying \"{phraseWords}\"" : "beeping, no phrase to say"));
+            nameNext = false;
+            nextSound = float.NegativeInfinity;
+            Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: on; no take for {idle:F0} s since the last one " +
+                $"ended (collector {who}); " + (Name() is null ? "the siren alone, nobody to call" : $"the siren and \"{calling}\""));
         }
 
         /// <summary>
-        /// Every look while alarming: the phrase at the level's pace, or the level's old sound if there
-        /// is no phrase. Update holds the volume (<see cref="AlarmVolumePolicy"/>).
+        /// Every look while alarming. With a name to call: a siren burst, the name, a burst, the name,
+        /// back to back, never over each other so the name stays clear. Without one: the siren loops.
+        /// Update holds the volume (<see cref="AlarmVolumePolicy"/>).
         /// </summary>
-        private void Play(BreakAlarmVerdict level)
+        private void Play()
         {
-            var said = Phrase();
-            if (said != null)
-            {
-                if (Time.unscaledTime < nextBeep) return;
-                phraseEnds = Time.unscaledTime + said.length;
-                nextBeep = level == BreakAlarmVerdict.Siren ? phraseEnds + SirenPauseSeconds
-                    : level == BreakAlarmVerdict.Loud ? phraseEnds + LoudPauseSeconds
-                    : Mathf.Max(Time.unscaledTime + SoftBeepEverySeconds, phraseEnds + LoudPauseSeconds);
-                // Every level at full: the room hears the name from its first call (owner, 2026-12-10).
-                Source().PlayOneShot(said, 1f);
-                return;
-            }
-            if (level == BreakAlarmVerdict.Siren)
-            {
-                StartSiren();
-                return;
-            }
-            if (Time.unscaledTime < nextBeep) return;
-            nextBeep = Time.unscaledTime + (level == BreakAlarmVerdict.Loud ? LoudBeepEverySeconds : SoftBeepEverySeconds);
             var source = Source();
-            beep ??= BuildBeep();
-            source.PlayOneShot(beep, level == BreakAlarmVerdict.Loud ? 1f : SoftBeepVolume);
+            sirenClip ??= BuildSiren();
+            var name = Name();
+            if (name == null)
+            {
+                if (!looping)
+                {
+                    source.clip = sirenClip;
+                    source.Play();
+                    looping = true;
+                }
+                return;
+            }
+            if (looping)
+            {
+                // A name became available while the siren looped alone: the loop ends, the name comes next.
+                source.Stop();
+                looping = false;
+                nameNext = true;
+                nextSound = float.NegativeInfinity;
+            }
+            if (Time.unscaledTime < nextSound) return;
+            if (nameNext)
+            {
+                source.PlayOneShot(name, 1f);
+                nextSound = Time.unscaledTime + name.length + AfterNameSeconds;
+            }
+            else
+            {
+                source.PlayOneShot(sirenClip, 1f);
+                nextSound = Time.unscaledTime + BurstSeconds;
+            }
+            nameNext = !nameNext;
+        }
+
+        /// <summary>The spoken first name to call now, once the speech engine has written it; null for none.</summary>
+        private AudioClip? Name()
+        {
+            var name = speakFor != null ? nameVoice.Clip(speakFor) : null;
+            var words = name != null ? nameVoice.Words : "";
+            if (words != calling)
+            {
+                Debug.Log($"[{Constants.LOG_TAG}] break alarm: " + (words.Length > 0 ? $"calls \"{words}\"" : "calls nobody, the siren alone"));
+                calling = words;
+            }
+            return name;
         }
 
         private AudioSource Source()
@@ -238,72 +253,12 @@ namespace RealityLog.Rig
             return siren;
         }
 
-        private void StartSiren()
-        {
-            var source = Source();
-            if (source.clip == null) source.clip = BuildSiren();
-            if (!source.isPlaying) source.Play();
-        }
-
-        /// <summary>
-        /// What to say now: the named person's first name once the speech engine has written it, else
-        /// the recorded pod phrase. Null when there is neither (the alarm beeps).
-        /// </summary>
-        private AudioClip? Phrase()
-        {
-            if (speakFor != null && nameVoice.Clip(speakFor) is { } name)
-            {
-                if (phraseWords != nameVoice.Words) Debug.Log($"[{Constants.LOG_TAG}] break alarm: now says \"{nameVoice.Words}\"");
-                phraseWords = nameVoice.Words;
-                return name;
-            }
-            var pod = PodPhrase();
-            if (pod != null && phraseWords != podWords) Debug.Log($"[{Constants.LOG_TAG}] break alarm: now says \"{podWords}\"");
-            phraseWords = pod != null ? podWords : "";
-            return pod;
-        }
-
-        /// <summary>
-        /// The recorded phrase for this headset's pod name, read again when the name changes (a headset
-        /// has none until it is enrolled). Null when there is no recorded phrase to say.
-        /// </summary>
-        private AudioClip? PodPhrase()
-        {
-            var podName = RigCoordinator.Instance?.PodName ?? "";
-            if (phraseFor == podName) return phrase;
-            phraseFor = podName;
-            if (phrase != null) Destroy(phrase);
-            phrase = null;
-            try
-            {
-                var file = Resources.Load<TextAsset>(BreakAlarmVoice.ResourceName);
-                var read = BreakAlarmVoice.Read(file != null ? file.bytes : null, podName);
-                if (file != null) Resources.UnloadAsset(file);
-                if (read is BreakAlarmVoice.Phrase found)
-                {
-                    phrase = AudioClip.Create("BreakAlarmPhrase", found.Samples.Length, 1, found.Rate, false);
-                    phrase.SetData(found.Samples, 0);
-                    podWords = found.Words;
-                    Debug.Log($"[{Constants.LOG_TAG}] break alarm: pod phrase \"{podWords}\" (pod name \"{podName}\")");
-                }
-                else
-                {
-                    Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: no recorded phrase in {BreakAlarmVoice.ResourceName}; it will beep");
-                }
-            }
-            catch (Exception ex)
-            {
-                phrase = null;
-                Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: cannot read the recorded phrase, it will beep: {ex.Message}");
-            }
-            return phrase;
-        }
-
         private void StopSiren(string why)
         {
             Sounding = false;
             if (siren != null) siren.Stop();
-            phraseEnds = float.NegativeInfinity;
+            looping = false;
+            nextSound = float.NegativeInfinity;
             Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: off; {why} (collector {collector ?? "unknown"})");
         }
 
@@ -374,29 +329,6 @@ namespace RealityLog.Rig
             return audioManager;
         }
 #endif
-
-        /// <summary>
-        /// One beep: two short 1200 Hz pips (0.12 s each, 0.08 s apart), softer-edged than the siren and
-        /// unlike any rig cue.
-        /// </summary>
-        private static AudioClip BuildBeep()
-        {
-            var pip = (int)(0.12f * Rate);
-            var gap = (int)(0.08f * Rate);
-            var samples = new float[pip * 2 + gap];
-            for (var k = 0; k < 2; k++)
-            {
-                var at = k * (pip + gap);
-                for (var i = 0; i < pip; i++)
-                {
-                    var envelope = Mathf.Min(1f, Mathf.Min(i, pip - i) / (Rate * 0.005f));
-                    samples[at + i] = 0.9f * envelope * Mathf.Sin(2f * Mathf.PI * 1200f * i / Rate);
-                }
-            }
-            var clip = AudioClip.Create("BreakAlarmBeep", samples.Length, 1, Rate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
 
         /// <summary>
         /// The hardware fault tone: one low 420 Hz note with a soft attack and a long decay (0.45 s),
