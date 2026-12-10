@@ -12,11 +12,14 @@ namespace RealityLog.Rig
     /// <summary>
     /// Sounds from any running headset once the last take (good or failed) ended more than
     /// <see cref="BreakAlarmPolicy.GraceSeconds"/> ago, signed in or not, worn or not (the rule is
-    /// <see cref="BreakAlarmPolicy"/>'s). It speaks (owner, 2026-11-25: a beep is annoying and says
-    /// nothing): "Pod N, start now", the headset's own pod number (<see cref="BreakAlarmVoice"/>),
-    /// over and over, climbing as the idle time grows: quietly every <see cref="SoftBeepEverySeconds"/> s,
-    /// then at full level with a <see cref="LoudPauseSeconds"/> s pause, then back to back. The times
-    /// are the same as when it beeped. If the recorded phrases cannot be read, it falls back to a soft
+    /// <see cref="BreakAlarmPolicy"/>'s). It speaks the first name of the person the pod records for
+    /// (owner, 2026-12-10, build 133: the floor's collector, else the paired phone's person; spoken
+    /// by the headset's speech engine, <see cref="BreakAlarmNameVoice"/>), or with nobody named, or
+    /// no engine, "Pod N, start now", the headset's own pod number (owner, 2026-11-25: a beep is
+    /// annoying and says nothing; <see cref="BreakAlarmVoice"/>), always at full level, over and
+    /// over, quickening as the idle time grows: every <see cref="SoftBeepEverySeconds"/> s, then with
+    /// a <see cref="LoudPauseSeconds"/> s pause, then back to back. The times are the same as when it
+    /// beeped. If the recorded phrases cannot be read, it falls back to a soft
     /// beep, a loud beep every <see cref="LoudBeepEverySeconds"/> s and a looping siren rather than stay silent. Beside it, the hardware fault alarm (<see cref="HardwareAlarmPolicy"/>):
     /// a low tone while a rig device stands failed or missing, slowing to once every 5 s. From any
     /// alarm's first sound the media volume is held at 70 % of its maximum, 50 % after five minutes
@@ -58,7 +61,11 @@ namespace RealityLog.Rig
         private AudioClip? phrase;
         private string? phraseFor;
         private string phraseWords = "";
+        private string podWords = "";
         private float phraseEnds = float.NegativeInfinity;
+        private readonly BreakAlarmNameVoice nameVoice = new();
+        /// <summary>The first name the alarm calls out now; null when nobody is named.</summary>
+        private string? speakFor;
         private RecordingManager? recorder;
         private string? collector;
         private int? volumeBefore;
@@ -90,6 +97,11 @@ namespace RealityLog.Rig
                 : null;
             if (recorder == null) recorder = FindFirstObjectByType<RecordingManager>();
             var collecting = recorder != null && recorder.State != RecordingState.Idle;
+            // Whom to call: the floor's collector, else the person whose phone is paired.
+            var paired = PhoneCompanion.Instance?.OperatorName;
+            speakFor = BreakAlarmVoice.FirstName(signedIn) ?? BreakAlarmVoice.FirstName(paired);
+            // Written between takes, long before the alarm needs it; never while a take records.
+            if (speakFor != null && !collecting) nameVoice.Clip(speakFor);
 
             var quiet = BreakAlarmPolicy.Quiet(DateTime.Now.Hour);
             var verdict = policy.Observe(now, collecting, quiet);
@@ -160,7 +172,7 @@ namespace RealityLog.Rig
             if (!speaks && level != BreakAlarmVerdict.Siren && siren != null) siren.Stop();
             Debug.LogWarning($"[{Constants.LOG_TAG}] break alarm: {level.ToString().ToLowerInvariant()}; no take for " +
                 $"{idle:F0} s since the last one ended (collector {who}); " +
-                (speaks ? $"saying \"{phraseWords}\"" : "beeping, no recorded phrase"));
+                (speaks ? $"saying \"{phraseWords}\"" : "beeping, no phrase to say"));
         }
 
         /// <summary>
@@ -177,7 +189,8 @@ namespace RealityLog.Rig
                 nextBeep = level == BreakAlarmVerdict.Siren ? phraseEnds + SirenPauseSeconds
                     : level == BreakAlarmVerdict.Loud ? phraseEnds + LoudPauseSeconds
                     : Mathf.Max(Time.unscaledTime + SoftBeepEverySeconds, phraseEnds + LoudPauseSeconds);
-                Source().PlayOneShot(said, level == BreakAlarmVerdict.Soft ? SoftBeepVolume : 1f);
+                // Every level at full: the room hears the name from its first call (owner, 2026-12-10).
+                Source().PlayOneShot(said, 1f);
                 return;
             }
             if (level == BreakAlarmVerdict.Siren)
@@ -216,10 +229,28 @@ namespace RealityLog.Rig
         }
 
         /// <summary>
+        /// What to say now: the named person's first name once the speech engine has written it, else
+        /// the recorded pod phrase. Null when there is neither (the alarm beeps).
+        /// </summary>
+        private AudioClip? Phrase()
+        {
+            if (speakFor != null && nameVoice.Clip(speakFor) is { } name)
+            {
+                if (phraseWords != nameVoice.Words) Debug.Log($"[{Constants.LOG_TAG}] break alarm: now says \"{nameVoice.Words}\"");
+                phraseWords = nameVoice.Words;
+                return name;
+            }
+            var pod = PodPhrase();
+            if (pod != null && phraseWords != podWords) Debug.Log($"[{Constants.LOG_TAG}] break alarm: now says \"{podWords}\"");
+            phraseWords = pod != null ? podWords : "";
+            return pod;
+        }
+
+        /// <summary>
         /// The recorded phrase for this headset's pod name, read again when the name changes (a headset
         /// has none until it is enrolled). Null when there is no recorded phrase to say.
         /// </summary>
-        private AudioClip? Phrase()
+        private AudioClip? PodPhrase()
         {
             var podName = RigCoordinator.Instance?.PodName ?? "";
             if (phraseFor == podName) return phrase;
@@ -235,8 +266,8 @@ namespace RealityLog.Rig
                 {
                     phrase = AudioClip.Create("BreakAlarmPhrase", found.Samples.Length, 1, found.Rate, false);
                     phrase.SetData(found.Samples, 0);
-                    phraseWords = found.Words;
-                    Debug.Log($"[{Constants.LOG_TAG}] break alarm: will say \"{phraseWords}\" (pod name \"{podName}\")");
+                    podWords = found.Words;
+                    Debug.Log($"[{Constants.LOG_TAG}] break alarm: pod phrase \"{podWords}\" (pod name \"{podName}\")");
                 }
                 else
                 {
@@ -263,6 +294,7 @@ namespace RealityLog.Rig
         {
             RestoreVolume();
             Sounding = false;
+            nameVoice.Dispose();
 #if UNITY_ANDROID && !UNITY_EDITOR
             audioManager?.Dispose();
             audioManager = null;

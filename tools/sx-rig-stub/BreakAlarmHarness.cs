@@ -133,6 +133,41 @@ static class BreakAlarmHarness
         Array.Copy(file, head, head.Length);
         Expect(BreakAlarmVoice.Read(head, "Pod 1") == null, "a recording cut inside its table: no phrase");
 
+        // Since build 133 it calls the person by first name: the floor's collector, else the paired phone's.
+        Expect(BreakAlarmVoice.FirstName("Rahul Kumar") == "Rahul" && BreakAlarmVoice.FirstName("  priya ") == "priya", "\"Rahul Kumar\" is called \"Rahul\"");
+        Expect(BreakAlarmVoice.FirstName("Md. Arif") == "Md" && BreakAlarmVoice.FirstName("Anne-Marie D'Souza") == "Anne-Marie", "a dotted or hyphenated first word is kept as a word");
+        Expect(BreakAlarmVoice.FirstName(null) == null && BreakAlarmVoice.FirstName("") == null && BreakAlarmVoice.FirstName("   ") == null, "nobody named: no name");
+        Expect(BreakAlarmVoice.FirstName("usr_01HZX9") == null && BreakAlarmVoice.FirstName("3f2a9c1e-77b0") == null
+            && BreakAlarmVoice.FirstName("prince@sentientx.io") == null, "a collector id in place of a name is not called out");
+        Expect(BreakAlarmVoice.FirstName("A") == null && BreakAlarmVoice.FirstName("-Ravi") == null, "one letter, or a word that starts with a mark, is not a name");
+
+        byte[] Wav(short[] samples, int rate, int channels, bool complete = true)
+        {
+            var data = samples.Length * 2;
+            var b = new byte[44 + data];
+            void Put(int at, string s) { for (var i = 0; i < 4; i++) b[at + i] = (byte)s[i]; }
+            void U32(int at, int v) { b[at] = (byte)v; b[at + 1] = (byte)(v >> 8); b[at + 2] = (byte)(v >> 16); b[at + 3] = (byte)(v >> 24); }
+            Put(0, "RIFF"); U32(4, 36 + data); Put(8, "WAVE"); Put(12, "fmt "); U32(16, 16);
+            b[20] = 1; b[22] = (byte)channels; U32(24, rate); U32(28, rate * 2 * channels); b[32] = (byte)(2 * channels); b[34] = 16;
+            Put(36, "data"); U32(40, complete ? data : data * 2);
+            for (var i = 0; i < samples.Length; i++) { b[44 + 2 * i] = (byte)samples[i]; b[45 + 2 * i] = (byte)(samples[i] >> 8); }
+            return b;
+        }
+        var tone = new short[22050];
+        for (var i = 0; i < tone.Length; i++) tone[i] = (short)(8000 * Math.Sin(2 * Math.PI * 300 * i / 22050.0));
+        var spoken = BreakAlarmVoice.ReadWav(Wav(tone, 22050, 1), "Rahul");
+        Expect(spoken is BreakAlarmVoice.Phrase sp && sp.Rate == 22050 && sp.Samples.Length == 22050 && sp.Words == "Rahul" && sp.Pod == null,
+            "the engine's 22.05 kHz mono WAV reads as a 1 s phrase that says \"Rahul\"");
+        var peak = 0f;
+        if (spoken is BreakAlarmVoice.Phrase lifted) foreach (var x in lifted.Samples) peak = Math.Max(peak, Math.Abs(x));
+        Expect(peak > 0.9f && peak <= 0.971f, "a quiet engine voice is lifted to a 0.97 peak");
+        var stereo = BreakAlarmVoice.ReadWav(Wav(tone, 24000, 2), "Rahul");
+        Expect(stereo is BreakAlarmVoice.Phrase st && st.Samples.Length == tone.Length / 2 && st.Rate == 24000, "stereo is mixed down to mono");
+        Expect(BreakAlarmVoice.ReadWav(Wav(tone, 22050, 1, complete: false), "Rahul") == null, "a WAV still being written (data longer than the file) is not ready");
+        Expect(BreakAlarmVoice.ReadWav(Wav(new short[4000], 22050, 1), "Rahul") == null, "a silent WAV is no phrase");
+        Expect(BreakAlarmVoice.ReadWav(new byte[44], "Rahul") == null && BreakAlarmVoice.ReadWav(null, "Rahul") == null
+            && BreakAlarmVoice.ReadWav(file, "Rahul") == null, "not a WAV (empty, none, the pod recording): no phrase");
+
         Console.WriteLine(failures == 0 ? "ALL PASS break alarm" : failures + " FAILED break alarm");
         return failures == 0 ? 0 : 1;
     }
