@@ -30,7 +30,7 @@ namespace RealityLog.Rig
         public const string EndCollectionRefusal = "The Factory ends collections itself; keep recording";
 
         private readonly AndroidJavaObject headset;
-        private readonly ConcurrentQueue<(string kind, string a, string b)> events;
+        private readonly ConcurrentQueue<(string kind, string a, string b, int code)> events;
 
         /// <summary>The paired phone, read from the store at open and after each change (the store is Keystore-wrapped).</summary>
         public bool Paired { get; private set; }
@@ -43,7 +43,7 @@ namespace RealityLog.Rig
         /// </summary>
         public string CollectorId { get; private set; } = "";
 
-        private CompanionLink(AndroidJavaObject headset, ConcurrentQueue<(string, string, string)> events)
+        private CompanionLink(AndroidJavaObject headset, ConcurrentQueue<(string, string, string, int)> events)
         {
             this.headset = headset;
             this.events = events;
@@ -56,7 +56,7 @@ namespace RealityLog.Rig
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
-                var events = new ConcurrentQueue<(string, string, string)>();
+                var events = new ConcurrentQueue<(string, string, string, int)>();
                 using var player = new AndroidJavaClass(Constants.UNITY_PLAYER_CLASS_NAME);
                 using var activity = player.GetStatic<AndroidJavaObject>(Constants.UNITY_PLAYER_CURRENT_ACTIVITY_VARIABLE_NAME);
                 return new CompanionLink(new AndroidJavaObject(HeadsetClassName, activity, new Listener(events)), events);
@@ -90,7 +90,7 @@ namespace RealityLog.Rig
                         RefreshPairing();
                         break;
                     case "error":
-                        Debug.LogWarning($"[{Constants.LOG_TAG}] CompanionLink: {e.a}: {e.b}");
+                        Debug.LogWarning($"[{Constants.LOG_TAG}] CompanionLink: {(e.code > 0 ? $"E{e.code} " : "")}{e.a}: {e.b}");
                         if (tracker.OnError(e.a, e.b))
                         {
                             headset.Call("forget");
@@ -193,20 +193,27 @@ namespace RealityLog.Rig
         /// <summary>CompanionHeadset.Listener: each callback is queued for the main thread.</summary>
         private sealed class Listener : AndroidJavaProxy
         {
-            private readonly ConcurrentQueue<(string, string, string)> events;
+            private readonly ConcurrentQueue<(string, string, string, int)> events;
 
-            public Listener(ConcurrentQueue<(string, string, string)> events) : base(ListenerInterfaceName) => this.events = events;
+            public Listener(ConcurrentQueue<(string, string, string, int)> events) : base(ListenerInterfaceName) => this.events = events;
 
-            // Called through JNI by name, on the library's thread.
-            public void onState(string state, string detail) => events.Enqueue(("state", state ?? "", detail ?? ""));
-            public void onPaired(string phoneName, string operatorDisplayName) => events.Enqueue(("paired", phoneName ?? "", operatorDisplayName ?? ""));
-            public void onOfflineScan(string proof) => events.Enqueue(("offline_scan", proof, ""));
-            public void onCheckAsk() => events.Enqueue(("control", nameof(PodControl.Check), ""));
-            public void onStartAsk() => events.Enqueue(("control", nameof(PodControl.Start), ""));
-            public void onStopAsk() => events.Enqueue(("control", nameof(PodControl.Stop), ""));
+            // Called through JNI by name and argument types, on the library's thread. An interface
+            // method with no matching C# method throws "No such proxy method" in the library and is
+            // lost; scripts/check_proxy_listeners.py holds this class to the shipped AAR's Listener.
+            public void onState(string state, string detail) => events.Enqueue(("state", state ?? "", detail ?? "", 0));
+            public void onPaired(string phoneName, string operatorDisplayName) => events.Enqueue(("paired", phoneName ?? "", operatorDisplayName ?? "", 0));
+            public void onOfflineScan(string proof) => events.Enqueue(("offline_scan", proof, "", 0));
+            public void onCheckAsk() => events.Enqueue(("control", nameof(PodControl.Check), "", 0));
+            public void onStartAsk() => events.Enqueue(("control", nameof(PodControl.Start), "", 0));
+            public void onStopAsk() => events.Enqueue(("control", nameof(PodControl.Stop), "", 0));
             // Declared by the library's Listener; answered with a refusal so the phone does not wait.
-            public void onEndCollectionAsk() => events.Enqueue(("end_collection", "", ""));
-            public void onError(string failure, string detail) => events.Enqueue(("error", failure ?? "", detail ?? ""));
+            public void onEndCollectionAsk() => events.Enqueue(("end_collection", "", "", 0));
+            // The Listener since sx #4505 (the AAR builds 130-133 ship): the failure's support code
+            // (CompanionFailure.supportCode) third. Builds 130-133 had only the two-argument form, so
+            // every headset-side error threw and REJECTED, Bluetooth-off and permission never arrived.
+            public void onError(string failure, string detail, int supportCode) => events.Enqueue(("error", failure ?? "", detail ?? "", supportCode));
+            // An AAR from before sx #4505.
+            public void onError(string failure, string detail) => events.Enqueue(("error", failure ?? "", detail ?? "", 0));
         }
 
         /// <summary>HeadsetStatus fields into the library's HeadsetStatusBuilder; absent optionals go as -1.</summary>

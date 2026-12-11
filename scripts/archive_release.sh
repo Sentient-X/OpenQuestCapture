@@ -14,7 +14,8 @@
 #                                 committed inputs: refresh them (copy_rig_artifacts.sh,
 #                                 rebuild_kotlin_library.sh) and commit first.
 # Gates (sx#4210: builds 74 and 75 passed every host harness and failed the first recording on
-# pod5): check_jni_abi.py (the AAR has every JNI method the C# binds) before the build, and
+# pod5): check_jni_abi.py (the AAR has every JNI method the C# binds) and check_proxy_listeners.py
+# (the C# answers every method of each Java interface it implements) before the build, and
 # device_smoke.sh on the headset <serial> (it installs the APK there, never while recording) before
 # the archive. A failed gate archives nothing. NO_DEVICE_GATE=1 archives without the device gate,
 # and build.json then says "device_gate": null: such a build is not ready for anyone.
@@ -51,6 +52,9 @@ if [[ -z "$device" && "${NO_DEVICE_GATE:-0}" != 1 ]]; then
     exit 1
 fi
 python3 "$root/scripts/check_jni_abi.py" "$root/Assets/Plugins/Android/questcameralib.aar"
+# Java calls into C# too: every AndroidJavaProxy answers each method of its interface in the AAR
+# that ships (builds 130-133 lost every companion error to onError(String, String, int)).
+python3 "$root/scripts/check_proxy_listeners.py" "$root"
 
 if [[ "$mode" == "--build" ]]; then
     require_clean
