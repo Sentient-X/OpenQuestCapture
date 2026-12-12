@@ -133,7 +133,7 @@ static class PodScreenHarness
         Expect(clock.StartBlocked && clock.Blocker.Headline == "The headset's clock is not synced" && clock.Blocker.Who == "Collector",
             "a non-hardware check blocks Start, named with its owner: " + clock.Blocker.Headline);
         var clockBlocker = PodScreenBoard.StartBlocker(JObject.Parse("{" + Pod + "," + Attributed + ",\"factory\":{\"start_refusal\":{\"reason\":\"readiness\",\"checks\":[\"x\"]}}}"));
-        Expect(clockBlocker is { } c && c.Headline == "A Factory check is failing" && c.Who == "Technician" && !c.Action.Contains("run Check"),
+        Expect(clockBlocker is { } c && c.Headline == "A setup check is failing" && c.Who == "Technician" && !c.Action.Contains("run Check"),
             "a readiness refusal with no notice (an older library) names no check and never says run Check");
 
         // The start-of-shift step strip (sx #5495, owner 2026-11-30): ① Open sx · Check in ② Scan your
@@ -176,7 +176,7 @@ static class PodScreenHarness
         Expect(refused409.Blocker.Headline == "Nothing left to record in this task", "a 409 refusal in plain words: " + refused409.Blocker.Headline);
         var refused422 = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task + "}",
             new StartRefusal("rig_start_failed", "start_session: {\"code\":\"http_422\",\"message\":\"required readiness checks are not passing\"}", T0));
-        Expect(refused422.Blocker.Headline == "A Factory check is failing" && !refused422.Blocker.Headline.Contains("start_session"), "a 422 refusal in plain words: " + refused422.Blocker.Headline);
+        Expect(refused422.Blocker.Headline == "A setup check is failing" && !refused422.Blocker.Headline.Contains("start_session"), "a 422 refusal in plain words: " + refused422.Blocker.Headline);
 
         // No task.
         var noTask = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + ",\"ready\":false,\"blocking\":[{\"id\":\"task_contract\",\"state\":\"fail\",\"summary\":\"no task\"}],\"task\":null,\"progress\":null,\"collection\":null}");
@@ -272,9 +272,9 @@ static class PodScreenHarness
             JObject.Parse("{\"id\":\"e\",\"stage\":\"" + stage + "\",\"outcome\":\"" + outcome + "\",\"seal\":\"" + seal + "\",\"integrity\":\"" + integrity + "\",\"detail\":\"" + detail + "\"}");
         Expect(PodScreenBoard.EpisodeRow(A("recording", "", "")).Stage == "Recording", "recording");
         var sealing = PodScreenBoard.EpisodeRow(A("sealing", seal: "pending"));
-        Expect(sealing.Reached == 1 && sealing.FailedAt == -1 && sealing.Stage == "Sealing", "sealing: recorded, sealing next");
+        Expect(sealing.Reached == 1 && sealing.FailedAt == -1 && sealing.Stage == "Saving", "sealing: recorded, sealing next");
         var refused = PodScreenBoard.EpisodeRow(A("refused", seal: "refused", detail: "gap"));
-        Expect(refused.FailedAt == 1 && refused.Tone == PodTone.Error && refused.Stage == "Seal refused" && refused.Detail == "Last recording not kept: it did not pass the quality check",
+        Expect(refused.FailedAt == 1 && refused.Tone == PodTone.Error && refused.Stage == "Could not save" && refused.Detail == "Last recording not kept: it did not pass the quality check",
             "seal refused at step 2, in words: " + refused.Detail);
         var reported = PodScreenBoard.EpisodeRow(A("reported"));
         Expect(reported.Reached == 3 && reported.Stage == "Reported", "reported, not yet in the workspace: " + reported.Stage);
@@ -294,7 +294,7 @@ static class PodScreenHarness
             "last episode failed without a notice (an older library): the unknown code, never its words: " + afterOom.Blocker.Headline);
         var withNotice = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "},\"attempts\":["
             + "{\"id\":\"20261020_120000\",\"stage\":\"failed\",\"outcome\":\"failed\",\"detail\":\"right_camera: streaming: Out of memory (os error 12)\",\"notice\":{\"code\":\"usb_bandwidth\",\"args\":{}}}]");
-        Expect(withNotice.Blocker.Headline == "The USB hub ran out of bandwidth" && withNotice.Blocker.Who == "Technician", "last episode failed -> its notice: " + withNotice.Blocker.Headline);
+        Expect(withNotice.Blocker.Headline == "Too many cameras on one hub" && withNotice.Blocker.Who == "Technician", "last episode failed -> its notice: " + withNotice.Blocker.Headline);
         Expect(withNotice.Episodes[0].Fix == "Put both wrist cameras on one powered hub, then press Check.", "the episode row carries the fix");
 
         // A dead gripper sensor never blocks a start (sx#4998): libsx_rig records that side on

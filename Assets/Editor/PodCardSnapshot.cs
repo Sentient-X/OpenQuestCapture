@@ -381,7 +381,7 @@ public static class PodCardSnapshot
         screen.Devices.Add(Device("Right camera", "port 1-1.4", "Ready", PodTone.Good));
         screen.Devices.Add(Device("Left encoder", "port 1-1.1", "Ready", PodTone.Good));
         screen.Devices.Add(Device("Right encoder", "port 1-1.2", "Ready", PodTone.Good));
-        screen.Episodes.Add(new PodEpisodeRow("ep-0003", 1, -1, "Sealing", PodTone.Warning, ""));
+        screen.Episodes.Add(new PodEpisodeRow("ep-0003", 1, -1, "Saving", PodTone.Warning, ""));
         screen.Episodes.Add(new PodEpisodeRow("ep-0002", 3, -1, "Awaiting review", PodTone.Neutral, ""));
         screen.Episodes.Add(new PodEpisodeRow("ep-0001", 6, -1, "In Catalog", PodTone.Good, ""));
         return Enrolled(screen, Lines(PodReadiness.Ready, "Ready", PodStatusBoard.RecordingFor("Asha Rao")));
@@ -410,7 +410,7 @@ public static class PodCardSnapshot
         screen.Devices.Add(Device("Left encoder", "port 1-1.1", "Ready", PodTone.Good));
         screen.Devices.Add(Device("Right encoder", "port 1-1.2, 0 bytes received", "Silent", PodTone.Warning,
             "Another app holds it: replug it and choose OpenQuestCapture when Android asks"));
-        screen.Episodes.Add(new PodEpisodeRow("ep-0002", 1, 1, "Seal refused", PodTone.Error,
+        screen.Episodes.Add(new PodEpisodeRow("ep-0002", 1, 1, "Could not save", PodTone.Error,
             "right encoder: stream ended early (2.1 s of 30 s); replug it before the next start"));
         screen.Episodes.Add(new PodEpisodeRow("ep-0001", 6, -1, "In Catalog", PodTone.Good, ""));
         var state = Enrolled(screen, Lines(PodReadiness.Refused, "Refused", PodStatusBoard.RecordingFor("Asha Rao")));
