@@ -378,7 +378,7 @@ namespace RealityLog.Rig
     public static class PodScreenBoard
     {
         /// <summary>The pipeline's steps, as the episode rows draw them (the notice table's stage words).</summary>
-        public static readonly string[] Steps = { "Recorded", "Sealed", "Reported", "Reviewed", "Delivered", "In Catalog" };
+        public static readonly string[] Steps = { "Recorded", "Saved", "Reported", "Reviewed", "Delivered", "In Catalog" };
 
         public static PodScreen Build(string? rigStatusJson, StartRefusal? lastStart, bool lastStartSucceeded,
             StreamLiveness liveness, DateTime now)

@@ -148,7 +148,7 @@ static class CompanionHarness
         Expect(recording.Head.recording && recording.Block is { headline: "The right wrist camera is not plugged in" }, "recording: header true; a missing role still blocks");
         Expect(recording.Devices[0].state == PodDeviceState.Live, "rising frames -> LIVE: " + recording.Devices[0].state);
         var midEpisode = Map(Pod + "," + Attributed + ",\"episodeActive\":true,\"attempts\":[{\"id\":\"ep-3\",\"stage\":\"recording\"},{\"id\":\"ep-2\",\"stage\":\"sealed\"}]");
-        Expect(midEpisode.Episodes.Count == 1 && midEpisode.Episodes[0] == ("ep-2", 2, "Sealed", ""), "the episode still recording has no stage and is left to `recording`");
+        Expect(midEpisode.Episodes.Count == 1 && midEpisode.Episodes[0] == ("ep-2", 2, "Saved", ""), "the episode still recording has no stage and is left to `recording`");
         Expect(HeadsetStatusMap.StateName(PodDeviceState.Missing) == "MISSING" && HeadsetStatusMap.StageNames[6] == "IN_CATALOG"
             && HeadsetStatusMap.StageNames[HeadsetStatusMap.StageFailed] == "FAILED", "proto names: MISSING, IN_CATALOG, FAILED");
 
@@ -156,9 +156,9 @@ static class CompanionHarness
         var warned = Map(Pod + "," + Attributed + ",\"roles\":" + readyRoles + ",\"factory\":{" + Heard + ",\"ready\":true,\"blocking\":[]," + Task
             + ",\"warnings\":[{\"code\":\"slots_held\",\"who\":\"floor_manager\",\"args\":{\"held\":\"3\"}}]},\"headset\":{\"displayHz\":72.0,\"controllers\":[{\"side\":\"left\",\"connected\":true,\"tracked\":false,\"percent\":70}]}");
         Expect(warned.Block == null && warned.Warnings.Count == 2 && warned.Warnings[0].notice.Code == "controller_not_tracked"
-            && warned.Warnings[1].words.Headline == "Recordings are held by attempts awaiting review", "warnings to the phone: " + string.Join(", ", warned.Warnings.Select(w => w.notice.Code)));
+            && warned.Warnings[1].words.Headline == "Some recordings are waiting for review", "warnings to the phone: " + string.Join(", ", warned.Warnings.Select(w => w.notice.Code)));
         var sealing = Map(Pod + "," + Attributed + ",\"attempts\":[{\"id\":\"ep-4\",\"stage\":\"sealing\",\"seal\":\"pending\",\"sealing_seconds\":130}]");
-        Expect(sealing.Episodes[0].stage == HeadsetStatusMap.StageSealing && sealing.Sealing == 130 && sealing.Episodes[0].reason == "Sealing: Sealing for 2 min",
+        Expect(sealing.Episodes[0].stage == HeadsetStatusMap.StageSealing && sealing.Sealing == 130 && sealing.Episodes[0].reason == "Saving: Saving for 2 min",
             "sealing reaches the phone with its time: " + sealing.Episodes[0]);
 
         // Not enrolled, no rig: kinds before roles; no pod id.
@@ -294,7 +294,7 @@ static class CompanionHarness
         Expect(PodControlWords.HttpWords(503, "{\"error\":\"rig_not_ready\",\"reason\":\"rig_start_failed\",\"message\":\"sx_rig_start_armed failed: Device {\\\"code\\\":\\\"device\\\",\\\"detail\\\":\\\"start_session: {\\\\\\\"code\\\\\\\":\\\\\\\"http_409\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"no assigned episodes remain available; unfinished attempts reserve demand\\\\\\\"}\\\"}\"}", true)
             == "Nothing left to record in this task: The task technician adds hours in the Console or puts a new task on this rig's table.", "a Factory 409 reaches the phone in plain words");
         Expect(PodControlWords.HttpWords(503, "{\"error\":\"rig_not_ready\",\"reason\":\"rig_start_failed\",\"message\":\"start_session: http_422 required readiness checks are not passing\"}", true)
-            == "A Factory check is failing: Call a technician. The Console names the check.", "a Factory 422 reaches the phone in plain words");
+            == "A setup check is failing: Call a technician. The Console names the check.", "a Factory 422 reaches the phone in plain words");
         Expect(PodControlWords.HttpWords(500, "not json", false) == "The stop was refused (code http_500)", "an unreadable refusal names the status");
         Expect(PodControlWords.Percent(null) == "not available" && PodControlWords.Percent(7) == "7%", "percent words");
         Expect(PodControlWords.Percent(null, false).Contains("DUMP grant") && PodControlWords.Percent(null, null) == "not available"

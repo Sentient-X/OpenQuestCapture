@@ -50,7 +50,7 @@ static class EpisodeLengthHarness
         var tuned = OperatorNotices.Render(EpisodeLength.Notice(Block("d", "near_limit", minutes: 10), recording: true)!);
         Expect(tuned.Headline == "This take stops in 1 min, at the 10-minute limit",
             "a ceiling the Factory set is named as the rig says it: " + tuned.Headline);
-        Expect(reached.StillFine == "It was kept and is sealed as usual.", "it says the take is kept");
+        Expect(reached.StillFine == "It was kept and is saved as usual.", "it says the take is kept");
         Expect(EpisodeLength.Notice(Block("a", "reached", recording: false), recording: true) == null,
             "a stopped take's notice is not shown as the live one");
         Expect(EpisodeLength.Notice(Block("a", "within"), recording: true) == null, "within the limit: no notice");

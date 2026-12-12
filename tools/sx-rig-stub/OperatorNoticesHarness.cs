@@ -69,7 +69,7 @@ static class OperatorNoticesHarness
             ("{\"code\":\"gripper_link_lost\",\"args\":{\"side\":\"left\"}}", "failed", "", "failed",
                 "Last recording stopped: the left gripper sensor lost its connection", "Collector"),
             ("{\"code\":\"seal_gripper_timing\",\"args\":{}}", "reported", "refused", "complete",
-                "Last recording not kept: the gripper sensor's timing was off", "Technician"),
+                "Last recording not kept: the gripper sensor did not record properly", "Technician"),
         };
         foreach (var c in cases)
         {
@@ -87,9 +87,9 @@ static class OperatorNoticesHarness
         var next = Screen(Pod + "," + Attributed + "," + Factory + ",\"attempts\":[{\"id\":\"b\",\"stage\":\"sealing\",\"seal\":\"pending\",\"outcome\":\"complete\",\"sealing_seconds\":130},"
             + "{\"id\":\"a\",\"stage\":\"refused\",\"seal\":\"refused\",\"outcome\":\"complete\",\"notice\":{\"code\":\"seal_video_gap\",\"args\":{}}}]");
         Expect(next.Blocker.Headline == "Ready to record", "a newer attempt clears it: " + next.Blocker.Headline);
-        Expect(next.Episodes[0].Stage == "Sealing" && next.Episodes[0].Detail == "Sealing for 2 min", "sealing with its time: " + next.Episodes[0].Detail);
+        Expect(next.Episodes[0].Stage == "Saving" && next.Episodes[0].Detail == "Saving for 2 min", "sealing with its time: " + next.Episodes[0].Detail);
         var stalled = PodScreenBoard.EpisodeRow(JObject.Parse("{\"id\":\"b\",\"stage\":\"sealing\",\"sealing_seconds\":900}"));
-        Expect(stalled.Detail.StartsWith("Sealing for 15 min, longer than usual") && stalled.Tone == PodTone.Warning, "a stalled seal says so: " + stalled.Detail);
+        Expect(stalled.Detail.StartsWith("Saving for 15 min, longer than usual") && stalled.Tone == PodTone.Warning, "a stalled seal says so: " + stalled.Detail);
         var delivered = PodScreenBoard.EpisodeRow(JObject.Parse("{\"id\":\"b\",\"stage\":\"finalized\",\"outcome\":\"complete\",\"seal\":\"sealed\"}"));
         Expect(delivered.Stage == "Delivered" && delivered.Detail == "Freeing space in about 1 h", "finalized is Delivered, never Uploading");
 
@@ -103,7 +103,7 @@ static class OperatorNoticesHarness
         Expect(build.Blocker.Headline == "App version not approved" && build.Blocker.Action.Contains("approves the trial in the Console"), "build not accepted: " + build.Blocker.Action);
         var registration = new StartRefusal("rig_start_failed", "start_session: {\"detail\":\"rig registration changed; run setup again\"}", DateTime.UtcNow);
         var reg = PodScreenBoard.Build("{" + Pod + "," + Attributed + "," + Factory + "}", registration, false, new StreamLiveness(), DateTime.UtcNow);
-        Expect(reg.Blocker.Headline == "The rig's registration changed" && !reg.Blocker.Headline.Contains("start_session"), "registration changed, never clipped raw: " + reg.Blocker.Headline);
+        Expect(reg.Blocker.Headline == "This rig's setup changed" && !reg.Blocker.Headline.Contains("start_session"), "registration changed, never clipped raw: " + reg.Blocker.Headline);
         // The real defaults (rig.rs): 600 s x worst bytes/s = 1.32 GB, OQC's session 0.9288 GB: 2.2488 GB, above min_free (2 GiB).
         const long Defaults = 1_320_000_000L + 928_800_000L;
         var storage = Screen(Pod + "," + Attributed + "," + Factory + ",\"native\":{\"storage\":{\"free_bytes\":1900000000,\"required_bytes\":" + Defaults
@@ -113,7 +113,7 @@ static class OperatorNoticesHarness
         // Episodes still to seal are part of what the rig refuses on: shown apart, adding up.
         var sealing = Screen(Pod + "," + Attributed + "," + Factory + ",\"native\":{\"storage\":{\"free_bytes\":3000000000,\"required_bytes\":" + (Defaults + 2_200_000_000)
             + ",\"backlog_bytes\":2200000000,\"backlog_episodes\":2,\"held\":{}}}");
-        Expect(sealing.StartBlocked && sealing.Blocker.Headline == "Not enough space: 3.0 GB free, 4.4 GB needed (2.2 GB for the next recording, 2.2 GB still to seal)",
+        Expect(sealing.StartBlocked && sealing.Blocker.Headline == "Not enough space: 3.0 GB free, 4.4 GB needed (2.2 GB for the next recording, 2.2 GB still to save)",
             "storage split: " + sealing.Blocker.Headline);
         // At exactly required_bytes the rig starts, so the card does too (a warning, room for one more only).
         var exact = Screen(Pod + "," + Attributed + "," + Factory + ",\"native\":{\"storage\":{\"free_bytes\":" + Defaults + ",\"required_bytes\":" + Defaults + ",\"held\":{}}}");
@@ -134,7 +134,7 @@ static class OperatorNoticesHarness
         Expect(PodScreenBoard.Chip(warn, PodReadiness.Ready, "Ready") == (PodTone.Warning, "Warnings"), "only warnings: the chip says Warnings");
         Expect(PodScreenBoard.Chip(next, PodReadiness.Ready, "Ready") == (PodTone.Good, "Ready"), "ready: the pod's own chip");
         Expect(words.Contains("The left controller is not tracked") && words.Contains("The right controller is at 12%")
-            && words.Contains("The display runs at 90 Hz, not 72 Hz") && words.Any(w => w == "Space is tight: 9.0 GB free, 7.5 GB needed for the next recording"), "pre-start warnings: " + string.Join(" | ", words));
+            && words.Contains("The headset's display is set wrong") && words.Any(w => w == "Space is tight: 9.0 GB free, 7.5 GB needed for the next recording"), "pre-start warnings: " + string.Join(" | ", words));
         var recording = Screen(Pod + "," + Attributed + "," + Factory + ",\"episodeActive\":true,\"headset\":{\"displayHz\":72.0}");
         Expect(recording.Warnings.Count == 0, "no warnings while recording");
 
