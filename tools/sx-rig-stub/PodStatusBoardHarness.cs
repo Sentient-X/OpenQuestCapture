@@ -61,7 +61,7 @@ static class PodStatusBoardHarness
         Expect(Lines("\"expected\":true,\"open\":false,\"openError\":{\"detail\":\"no rig.json\"}").Rig.StartsWith("Rig: not open: no rig.json"), "rig not open, with the reason");
 
         // Refusals in plain words.
-        Expect(PodStatusBoard.Explain("rig_start_failed", "start_session: http_422 required readiness checks are not passing") == "A Factory check is failing: Call a technician. The Console names the check.", "readiness refusal");
+        Expect(PodStatusBoard.Explain("rig_start_failed", "start_session: http_422 required readiness checks are not passing") == "A setup check is failing: Call a technician. The Console names the check.", "readiness refusal");
         Expect(PodStatusBoard.Explain("rig_start_failed", "start_session: {\"code\":\"http_409\",\"message\":\"no assigned episodes remain available; unfinished attempts reserve demand\"}")
             == "Nothing left to record in this task: The task technician adds hours in the Console or puts a new task on this rig's table.", "no-episodes refusal, never its JSON");
         Expect(PodStatusBoard.Explain("rig_start_failed", "start_session: http_404 pod has no assigned task") == "No task is assigned to this rig: The task technician puts a task on this rig's table.", "no task refusal");
@@ -74,7 +74,7 @@ static class PodStatusBoardHarness
         log.Record(503, "{\"error\":\"rig_not_ready\",\"reason\":\"rig_start_failed\",\"message\":\"start_session: http_422 required readiness checks are not passing\",\"rig\":null}",
             new DateTime(2026, 10, 19, 14, 3, 7));
         var refused = Lines(Base, log.Last, log.Succeeded);
-        Expect(refused.LastRefusal == "Last refusal (14:03:07): " + "A Factory check is failing: Call a technician. The Console names the check.", "refusal with time: " + refused.LastRefusal);
+        Expect(refused.LastRefusal == "Last refusal (14:03:07): " + "A setup check is failing: Call a technician. The Console names the check.", "refusal with time: " + refused.LastRefusal);
         log.Record(507, "{\"error\":\"rig_not_ready\",\"reason\":\"storage_full\",\"message\":\"Insufficient storage\"}", new DateTime(2026, 10, 19, 14, 4, 0));
         var storageHeadline = RealityLog.Rig.OperatorNotices.Render(OperatorNotice.Of("storage_low")).Headline;
         Expect(Lines(Base, log.Last, log.Succeeded).LastRefusal.StartsWith("Last refusal (14:04:00): " + storageHeadline + ": "), "the newest refusal wins");
