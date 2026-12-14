@@ -357,7 +357,7 @@ namespace RealityLog.Network
 
         private void OnMenuButton(bool inputFocus) => MenuButtons.Start(
             inputFocus, StartOrStopInProgress, recordingManager != null && recordingManager.State != RecordingState.Idle,
-            recordingManager == null ? null : StartOrStop,
+            recordingManager == null ? null : (start, done) => StartOrStop(start, done, new StartTiming("menu")),
             line => Debug.Log($"[{Constants.LOG_TAG}] {line}"),
             reason => RigCues.Play(RigCues.Cue.Refused, reason, gameObject));
 
@@ -376,7 +376,7 @@ namespace RealityLog.Network
         /// <paramref name="done"/> hears how it ended, on the worker thread. Returns why it
         /// did not begin, or null.
         /// </summary>
-        public string? StartOrStop(bool? start, Action<bool, string>? done)
+        public string? StartOrStop(bool? start, Action<bool, string>? done, StartTiming? timing = null)
         {
             if (server == null || recordingManager == null)
             {
@@ -394,6 +394,7 @@ namespace RealityLog.Network
                 Volatile.Write(ref menuBusy, 0);
                 return wanted ? "an episode is already recording" : "no episode is recording";
             }
+            if (starting) timing ??= new StartTiming("control");
             var rigExpected = RigCoordinator.Instance is { } r && r.IsExpected;
             // A start that would certainly be refused is not offered: the card and the phone
             // disable it, and the menu button buzzes with the same reason.
@@ -417,7 +418,7 @@ namespace RealityLog.Network
                         Path = starting ? "/api/start-recording" : "/api/stop-recording",
                         Body = "{}",
                     };
-                    var response = starting ? RecordStart(HandleStartRecording(request)) : HandleStopRecording(request);
+                    var response = starting ? RecordStart(HandleStartRecording(request, timing!)) : HandleStopRecording(request);
                     ok = response.StatusCode is >= 200 and < 300;
                     words = PodControlWords.HttpWords(response.StatusCode, response.Body, starting);
                     Debug.Log($"[{Constants.LOG_TAG}] menu-button {(starting ? "start" : "stop")} -> {response.StatusCode} {response.Body}");
@@ -468,7 +469,7 @@ namespace RealityLog.Network
                     : TypedError(401, "unauthorized", "headset authorization is unavailable or the bearer token is missing or invalid");
             };
             server.Get("/api/status", HandleStatus);
-            server.Post("/api/start-recording", request => RecordStart(HandleStartRecording(request)));
+            server.Post("/api/start-recording", request => RecordStart(HandleStartRecording(request, new StartTiming("http"))));
             server.Post("/api/stop-recording", HandleStopRecording);
             server.Get("/api/recordings", HandleListRecordings);
             server.WildcardGet("/api/recordings/", HandleStreamRecording);
@@ -519,6 +520,7 @@ namespace RealityLog.Network
 
             var json = "{\n" +
                 $"  \"device\": \"MetaQuest3\",\n" +
+                $"  \"lastRigStart\": {StartTiming.Last},\n" +
                 $"  \"batteryPercent\": {cachedBattery},\n" +
                 $"  \"storageFreeBytes\": {cachedStorageFree},\n" +
                 $"  \"storageTotalBytes\": {cachedStorageTotal},\n" +
@@ -553,8 +555,9 @@ namespace RealityLog.Network
             return response;
         }
 
-        private HttpResponse HandleStartRecording(HttpRequest request)
+        private HttpResponse HandleStartRecording(HttpRequest request, StartTiming timing)
         {
+            timing.Mark("worker_ms");
             if (HeadTrackingMonitor.AppPaused)
             {
                 return AppPausedResponse();
@@ -598,10 +601,12 @@ namespace RealityLog.Network
                 }
                 // The rig takes part (decided once, here): the check runs and must pass.
                 var session = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                timing.Check(session);
                 if (rig.CheckAndReserve(session) is RigRefusal checkRefusal)
                 {
                     return RigRefusalResponse(rig, checkRefusal);
                 }
+                timing.Mark("checked_ms");
                 reservedSession = session;
                 taskForRig = taskAssignmentId;
                 modeForRig = mode;
@@ -652,6 +657,7 @@ namespace RealityLog.Network
                         return;
                     }
 
+                    timing.Mark("recording_ms");
                     recordingManager.StartRecording();
 
                     // Capture metadata
@@ -721,6 +727,7 @@ namespace RealityLog.Network
             string rigStartJson = "null";
             if (reservedSession != null && rig is not null)
             {
+                timing.Mark("arm_ms");
                 var (started, armRefusal) = rig.StartArmed(reservedSession, taskForRig, modeForRig);
                 if (armRefusal != null)
                 {
@@ -750,9 +757,10 @@ namespace RealityLog.Network
                     WriteSessionJson(reservedSession, "rig_refusal.json", armRefusal.ToJson());
                     return RigRefusalResponse(rig, armRefusal, reservedSession);
                 }
+                timing.Mark("armed_ms");
                 rigStartJson = started ?? "null";
                 WriteSessionJson(reservedSession, "rig_start.json", rigStartJson);
-                rig.QueueCue(RigCues.Cue.Start, "rig armed and anchored"); // the operator cannot see the display
+                rig.QueueCue(RigCues.Cue.Start, "rig armed and anchored", timing); // the operator cannot see the display
             }
 
             var json = "{\n" +

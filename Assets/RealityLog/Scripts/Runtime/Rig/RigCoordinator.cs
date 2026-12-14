@@ -217,11 +217,11 @@ namespace RealityLog.Rig
         private volatile string? sealingNow;
         /// <summary>The transfer the uplink has in flight (an upload or a handoff to the floor PC), as words; null when none.</summary>
         private volatile string? movingNow;
-        private readonly System.Collections.Concurrent.ConcurrentQueue<(RigCues.Cue cue, string reason)> cues = new();
+        private readonly System.Collections.Concurrent.ConcurrentQueue<(RigCues.Cue cue, string reason, StartTiming? timing)> cues = new();
         // The right gripper's start/stop switch: libsx_rig's gripper_switch counters, read on the
         // native-status worker; each new hold is handled on the main thread.
         private readonly GripperSwitch gripperSwitch = new();
-        private readonly System.Collections.Concurrent.ConcurrentQueue<GripperSwitchPress> switchPresses = new();
+        private readonly System.Collections.Concurrent.ConcurrentQueue<(GripperSwitchPress press, StartTiming timing)> switchPresses = new();
         // The take's ceiling: libsx_rig's episode_length, read on the status timer thread; its
         // warning and stop run on the main thread, once per episode.
         private readonly EpisodeLength episodeLength = new();
@@ -516,9 +516,9 @@ namespace RealityLog.Rig
                 RigCues.Play(RigCues.Cue.Chime, "recording for the paired phone's collector", gameObject);
                 Debug.Log($"[{Constants.LOG_TAG}] RigCoordinator: recording for {collectorName ?? "nobody"}");
             }
-            while (switchPresses.TryDequeue(out var press))
+            while (switchPresses.TryDequeue(out var input))
             {
-                OnGripperSwitch(press);
+                OnGripperSwitch(input.press, input.timing);
             }
             if (hapticUntil > float.NegativeInfinity && Time.unscaledTime >= hapticUntil)
             {
@@ -528,6 +528,8 @@ namespace RealityLog.Rig
             while (cues.TryDequeue(out var queued))
             {
                 RigCues.Play(queued.cue, queued.reason, gameObject);
+                if (queued.timing is { } timing)
+                    Debug.Log($"[{Constants.LOG_TAG}] start_timing {timing.Cue()}");
             }
             while (lengthActions.TryDequeue(out var length))
             {
@@ -745,7 +747,8 @@ namespace RealityLog.Rig
         public bool Enrolled => enrolled;
 
         /// <summary>Queues a cue for the main thread (any thread); <paramref name="reason"/> is logged with it.</summary>
-        public void QueueCue(RigCues.Cue cue, string reason) => cues.Enqueue((cue, reason));
+        public void QueueCue(RigCues.Cue cue, string reason, StartTiming? timing = null) =>
+            cues.Enqueue((cue, reason, timing));
 
         /// <summary>
         /// Main thread, before <see cref="Enroll"/>: opens the rig (even when no rig is expected
@@ -1904,7 +1907,7 @@ namespace RealityLog.Rig
                     if (gripperSwitch.Observe(status["gripper_switch"] as JObject) is GripperSwitchPress press)
                     {
                         Debug.Log($"[{Constants.LOG_TAG}] RigCoordinator: right gripper switch {(press == GripperSwitchPress.Toggle ? "hold" : "refused hold")} read: {(status["gripper_switch"]?[press == GripperSwitchPress.Toggle ? "last_hold" : "last_refusal"]?.ToString(Formatting.None) ?? "null")}");
-                        switchPresses.Enqueue(press);
+                        switchPresses.Enqueue((press, new StartTiming("gripper")));
                     }
                     sealingNow = Sealing(status["seals"] as JObject);
                     movingNow = Moving(status["uplink"] as JObject);
@@ -2021,7 +2024,7 @@ namespace RealityLog.Rig
         /// start or stop is in progress (arming) a hold is ignored silently, as the menu button
         /// is then: no pulse, no cue.
         /// </summary>
-        private void OnGripperSwitch(GripperSwitchPress press)
+        private void OnGripperSwitch(GripperSwitchPress press, StartTiming timing)
         {
             var action = GripperSwitch.Act(press, PodControls.StartOrStopInProgress?.Invoke() == true);
             if (action == GripperSwitchAction.Ignore)
@@ -2044,7 +2047,7 @@ namespace RealityLog.Rig
                 return;
             }
             Debug.Log($"[{Constants.LOG_TAG}] RigCoordinator: right gripper switch hold: the menu button's start or stop");
-            var refused = startOrStop(null, null);
+            var refused = startOrStop(null, null, timing);
             if (refused != null)
             {
                 Debug.Log($"[{Constants.LOG_TAG}] RigCoordinator: right gripper switch hold not taken: {refused}");

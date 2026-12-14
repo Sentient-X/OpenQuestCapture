@@ -27,7 +27,8 @@ namespace RealityLog.Rig
         /// The menu button's start or stop, registered by the HTTP controller (another assembly):
         /// (start, done) returns why it did not begin, or null; done hears (ok, words).
         /// </summary>
-        public static Func<bool?, Action<bool, string>?, string?>? StartOrStop;
+        public delegate string? RecordingRequest(bool? start, Action<bool, string>? done, StartTiming? timing = null);
+        public static RecordingRequest? StartOrStop;
 
         /// <summary>
         /// Whether a menu-button start or stop is running now (a start arming the rig, a stop),

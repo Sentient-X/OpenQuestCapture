@@ -5,6 +5,34 @@ using Newtonsoft.Json.Linq;
 
 namespace RealityLog.Rig
 {
+    /// One accepted input travels with its request, then with its queued sound.
+    /// All offsets use the same monotonic clock, across the poll, HTTP and Unity threads.
+    public sealed class StartTiming
+    {
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        private readonly JObject offsets = new JObject();
+        private static string last = "null";
+        public static string Last => System.Threading.Volatile.Read(ref last);
+
+        public StartTiming(string source) => offsets["source"] = source;
+
+        public void Mark(string phase) => offsets[phase] = clock.ElapsedMilliseconds;
+
+        public void Check(string session)
+        {
+            offsets["session"] = session;
+            Mark("check_ms");
+        }
+
+        public string Cue()
+        {
+            Mark("cue_ms");
+            var report = offsets.ToString(Newtonsoft.Json.Formatting.None);
+            System.Threading.Volatile.Write(ref last, report);
+            return report;
+        }
+    }
+
     /// <summary>What a start found before the device check (all read at the moment of the start).</summary>
     public struct RigStartFacts
     {

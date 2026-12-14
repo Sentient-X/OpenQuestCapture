@@ -25,6 +25,29 @@ static class RigStartGateHarness
 
     static int Main()
     {
+        var timing = new StartTiming("gripper");
+        timing.Mark("worker_ms");
+        timing.Check("first");
+        timing.Mark("checked_ms");
+        timing.Mark("recording_ms");
+        timing.Mark("arm_ms");
+        timing.Mark("armed_ms");
+        var next = new StartTiming("http");
+        next.Check("second");
+        var report = JObject.Parse(timing.Cue());
+        Expect((string?)report["source"] == "gripper" && (string?)report["session"] == "first",
+            "a later start cannot steal a queued cue");
+        long previous = 0;
+        foreach (var key in new[] { "worker_ms", "check_ms", "checked_ms", "recording_ms", "arm_ms", "armed_ms", "cue_ms" })
+        {
+            var offset = (long?)report[key] ?? -1;
+            Expect(offset >= previous, key + " is measured from the input");
+            previous = offset;
+        }
+        Expect(JToken.DeepEquals(report, JObject.Parse(StartTiming.Last)), "status exposes the completed cue");
+        next.Cue();
+        Expect((string?)JObject.Parse(StartTiming.Last)["session"] == "second", "each cue publishes its own session");
+
         int runs = 0; string? recorded = null;
         Func<string> passing = () => { runs++; return "{\"ready\":true,\"problems\":[]}"; };
         Func<string> failing = () => { runs++; return "{\"ready\":false,\"problems\":[\"right_camera: no device on usb-port:1-1.2\"]}"; };
