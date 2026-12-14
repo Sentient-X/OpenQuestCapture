@@ -1828,8 +1828,19 @@ namespace RealityLog.Rig
         /// </summary>
         private string? TrackingRefusalNow()
         {
-            if (!ObserveTracking()) return null;
-            return StartRefusalNow("tracking");
+            if (!opened || noTrackingObserver) return null;
+            try
+            {
+                var tracking = JToken.Parse(SxRig.CheckTracking(HeadTrackingMonitor.ControllersJson("")));
+                trackingObserveError = null;
+                return tracking is JObject block && block["start_refusal"] is JObject refusal
+                    ? refusal.ToString(Formatting.None) : null;
+            }
+            catch (Exception ex) when (ex is SxRigException || ex is JsonException)
+            {
+                // Older libraries only expose the verdict through the full status.
+                return ObserveTracking() ? StartRefusalNow("tracking") : null;
+            }
         }
 
         /// <summary>The <c>start_refusal</c> of the status block <paramref name="block"/>, as JSON, or null.</summary>
