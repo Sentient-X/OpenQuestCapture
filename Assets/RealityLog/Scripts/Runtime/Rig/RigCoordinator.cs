@@ -561,18 +561,14 @@ namespace RealityLog.Rig
             // Check and reservation under one claim of the rig: no second start can slip
             // between a passing check and the reservation it allows. The lock itself is not
             // held across the check (up to about 16 s on a Factory).
-            RigStartFacts facts;
-            lock (episodeLock)
-            {
-                ClaimRigLocked("check");
-                facts = StartFactsLocked();
-            }
-            // Read with the rig claimed and episodeLock released: it waits on the library.
-            facts.TrackingRefusalJson = facts.Opened ? TrackingRefusalNow() : null;
-            RigRefusal? refusal = null;
+            lock (episodeLock) ClaimRigLocked("check");
             try
             {
-                refusal = CheckReady(facts);
+                RigStartFacts facts;
+                lock (episodeLock) facts = StartFactsLocked();
+                // Keep both tracking reads inside the claim, outside the monitor.
+                facts.TrackingRefusalJson = facts.Opened ? TrackingRefusalNow() : null;
+                var refusal = CheckReady(facts);
                 // The check holds the rig for seconds (5.5 s on pod5); the collector may have
                 // moved meanwhile. Judge the tracking once more, on a sample handed over now,
                 // before OQC's session starts: a start the rig's tracking law refuses then never
@@ -584,20 +580,18 @@ namespace RealityLog.Rig
                     refusal = moved;
                     Debug.LogWarning($"[{Constants.LOG_TAG}] RigCoordinator: start refused after the check: {moved.Code}: {moved.Message}");
                 }
-            }
-            finally
-            {
+                // A thrown check has no verdict and cannot reserve a session.
                 lock (episodeLock)
                 {
                     lastRefusal = refusal;
-                    if (refusal == null)
-                    {
-                        reservedSession = sessionName;
-                    }
-                    ReleaseRigLocked();
+                    if (refusal == null) reservedSession = sessionName;
                 }
+                return refusal;
             }
-            return refusal;
+            finally
+            {
+                lock (episodeLock) ReleaseRigLocked();
+            }
         }
 
         /// <summary>Waits (episodeLock held, released while waiting) until nothing holds the rig, then claims it for <paramref name="work"/>.</summary>

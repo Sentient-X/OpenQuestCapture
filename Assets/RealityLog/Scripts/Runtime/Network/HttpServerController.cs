@@ -619,22 +619,37 @@ namespace RealityLog.Network
                 }
             }
 
+            // Main thread only. A timed-out start or refused arming must not leave
+            // a headset session running on its own, or stop someone else's session.
+            System.Threading.Tasks.Task? StopUnarmedSession()
+            {
+                if (reservedSession == null || recordingManager == null || !recordingManager.IsRecording
+                    || recordingManager.CurrentSessionDirectory != reservedSession) return null;
+
+                var stop = recordingManager.StopRecordingAsync();
+                currentRecordingFile = null;
+                currentRecordingStartedAt = null;
+                currentRecordingStartMs = 0;
+                return stop;
+            }
+
             bool alreadyRecording = false;
             bool success = false;
             bool storageFull = false;
             long freeBytes = 0;
             string? errorMessage = null;
             RigRefusal? rigRefusal = null;
-            // 0 = pending, 1 = the main thread took the start, 2 = this thread gave up on it.
-            int claim = 0;
+            const int pending = 0, running = 1, abandoned = 2, finished = 3;
+            int claim = pending;
 
             var signal = server!.EnqueueOnMainThread(() =>
             {
                 // Never start a recording after the caller was told the start failed.
-                if (Interlocked.CompareExchange(ref claim, 1, 0) != 0)
+                if (Interlocked.CompareExchange(ref claim, running, pending) != pending)
                 {
                     return;
                 }
+                bool attempted = false;
                 try
                 {
                     // Storage check on main thread (JNI-safe)
@@ -657,6 +672,8 @@ namespace RealityLog.Network
                         return;
                     }
 
+                    if (Volatile.Read(ref claim) == abandoned) return;
+                    attempted = true;
                     timing.Mark("recording_ms");
                     recordingManager.StartRecording();
 
@@ -683,24 +700,34 @@ namespace RealityLog.Network
                     errorMessage = ex.Message;
                     Debug.LogError($"[{Constants.LOG_TAG}] HttpServerController: StartRecording error: {ex}");
                 }
+                finally
+                {
+                    // Publish the result before the queue signals. If the worker has
+                    // already returned, this callback alone owns the reservation.
+                    bool timedOut = Interlocked.CompareExchange(ref claim, finished, running) == abandoned;
+                    if (timedOut || !success)
+                    {
+                        try
+                        {
+                            if (attempted) _ = StopUnarmedSession();
+                        }
+                        finally { DisarmUnlessStarted(); }
+                    }
+                }
             });
             if (!signal.Wait(5000))
             {
-                if (Interlocked.CompareExchange(ref claim, 2, 0) == 0)
+                if (Interlocked.CompareExchange(ref claim, abandoned, pending) == pending)
                 {
                     DisarmUnlessStarted();
                     return MainThreadTimeoutResponse("Main thread did not run the start within 5 s; recording was not started");
                 }
                 // The start began just as the wait ran out; give it time to finish.
-                if (!signal.Wait(5000))
+                if (!signal.Wait(5000) && (reservedSession == null ||
+                    Interlocked.CompareExchange(ref claim, abandoned, running) == running))
                 {
                     return MainThreadTimeoutResponse("Start is still running on the main thread; check /api/status");
                 }
-            }
-
-            if (!success)
-            {
-                DisarmUnlessStarted();
             }
 
             if (storageFull)
@@ -739,14 +766,7 @@ namespace RealityLog.Network
                     {
                         try
                         {
-                            if (recordingManager != null && recordingManager.IsRecording
-                                && recordingManager.CurrentSessionDirectory == reservedSession)
-                            {
-                                stopTask = recordingManager.StopRecordingAsync();
-                                currentRecordingFile = null;
-                                currentRecordingStartedAt = null;
-                                currentRecordingStartMs = 0;
-                            }
+                            stopTask = StopUnarmedSession();
                         }
                         catch (Exception ex)
                         {
