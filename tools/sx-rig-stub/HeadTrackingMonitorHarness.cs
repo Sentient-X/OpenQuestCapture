@@ -389,3 +389,12 @@ public static class OVRPlugin
         return true;
     }
 }
+
+namespace RealityLog.OVR
+{
+    // The monitor's one controller read; the slots themselves need the runtime.
+    public static class ControllerSlots
+    {
+        public static OVRPlugin.PoseStatef Current(OVRPlugin.Node node) => OVRPlugin.GetNodePoseStateImmediate(node);
+    }
+}

@@ -47,6 +47,9 @@ namespace RealityLog.OVR
 
         private double latestTimestamp;
 
+        // A controller only: it is read from whichever of the runtime's two slots holds it.
+        private ControllerSlots? slots;
+
         // Stream stats for stream_manifest.json; captured at StopLogging so they stay readable after it.
         private long lastRowsWritten;
         private double firstTimestamp;
@@ -71,6 +74,7 @@ namespace RealityLog.OVR
         public string StatsJson()
         {
             var read = "{\"pose_mode\":\"" + PoseMode + "\",\"tracking_state\":\"ovrp_node_flags\"";
+            if (slots is not null) read += ",\"controller_slots\":" + slots.Json();
             if (firstTimestamp <= 0) return read + "}";
             return read + ",\"first_ovr_timestamp\":" + firstTimestamp.ToString("R", CultureInfo.InvariantCulture)
                 + ",\"last_ovr_timestamp\":" + lastTimestamp.ToString("R", CultureInfo.InvariantCulture) + "}";
@@ -96,6 +100,8 @@ namespace RealityLog.OVR
                 lastRowsWritten = 0;
                 firstTimestamp = 0;
                 lastTimestamp = 0;
+                slots = mode == PoseStateMode.Immediate && ControllerSlots.IsController(node)
+                    ? new ControllerSlots(node, DirectoryName, fileName) : null;
 
                 var filePath = Path.Combine(Application.persistentDataPath, DirectoryName, fileName);
                 writer = new CsvWriter(filePath, HEADER);
@@ -118,7 +124,11 @@ namespace RealityLog.OVR
         }
 
         /// <summary>Take no more rows; the writer drains while the other writers do (StopLogging waits).</summary>
-        public void CloseWriter() => writer?.Close();
+        public void CloseWriter()
+        {
+            writer?.Close();
+            slots?.CloseWriter();
+        }
 
         public void StopLogging()
         {
@@ -130,6 +140,8 @@ namespace RealityLog.OVR
             {
                 Debug.LogError($"[{Constants.LOG_TAG}] Failed to dispose CsvWriter: {ex.Message}");
             }
+
+            slots?.Stop();
 
             if (writer != null)
             {
@@ -185,6 +197,8 @@ namespace RealityLog.OVR
             latestTimestamp = timestamp;
             if (firstTimestamp <= 0) firstTimestamp = timestamp;
             lastTimestamp = timestamp;
+
+            if (slots is not null) poseState = slots.Resolve(poseState);
 
             var pose = poseState.Pose.ToOVRPose();
 

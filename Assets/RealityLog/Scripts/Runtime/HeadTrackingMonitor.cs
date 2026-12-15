@@ -318,7 +318,7 @@ namespace RealityLog
         private static ControllerSample SampleController(
             OVRInput.Controller controller, OVRPlugin.Node node, OVRPlugin.PoseStatef headPose, bool headTracked)
         {
-            var poseState = OVRPlugin.GetNodePoseStateImmediate(node);
+            var poseState = ControllerSlots.Current(node);
             var sample = new ControllerSample
             {
                 Connected = OVRInput.IsControllerConnected(controller),
