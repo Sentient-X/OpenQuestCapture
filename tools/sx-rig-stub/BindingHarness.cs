@@ -44,6 +44,9 @@ static class Harness {
         catch (SxRigException e) { Expect(e.Error == SxRigError.Argument && e.Function == "sx_rig_report_device", "report_device bad -> Argument"); }
         SxRig.ObserveTracking("{\"left\":{},\"right\":{},\"sampleAgeMs\":3}");
         Expect(true, "observe_tracking ok");
+        Expect(SxRig.CheckTracking("{}") == "{\"start_refusal\":null}", "check_tracking returns the tracking block");
+        try { SxRig.CheckTracking("[]"); Expect(false, "bad tracking sample throws"); }
+        catch (SxRigException e) { Expect(e.Error == SxRigError.Argument && e.Function == "sx_rig_check_tracking", "check_tracking bad -> Argument"); }
         try { SxRig.ObserveTracking("[]"); Expect(false, "a tracking block that is not an object throws"); }
         catch (SxRigException e) { Expect(e.Error == SxRigError.Argument && e.Function == "sx_rig_observe_tracking", "observe_tracking bad -> Argument"); }
         var (mono, utc) = SxRig.ReadAnchors(() => 123L);

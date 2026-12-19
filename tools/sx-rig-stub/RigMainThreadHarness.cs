@@ -115,6 +115,7 @@ static class RigMainThreadHarness
             ["ApplyUsbSnapshot"] = "the USB worker",
             ["StartDeviceReports"] = "the device report thread",
             ["ObserveTracking"] = "the tracking timer or the HTTP start worker",
+            ["TrackingRefusalNow"] = "the HTTP start worker",
             ["StartRefusalNow"] = "the HTTP start worker",
             ["PollNativeStatus"] = "the native status timer",
         };

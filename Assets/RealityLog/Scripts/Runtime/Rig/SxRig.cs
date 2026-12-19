@@ -152,6 +152,9 @@ namespace RealityLog.Rig
         [DllImport(Library, EntryPoint = "sx_rig_observe_tracking")]
         private static extern int NativeObserveTracking(byte[] trackingJson);
 
+        [DllImport(Library, EntryPoint = "sx_rig_check_tracking")]
+        private static extern int NativeCheckTracking(byte[] trackingJson, byte[]? outJson, UIntPtr cap, out UIntPtr needed);
+
         [DllImport(Library, EntryPoint = "sx_rig_attach_usb")]
         private static extern int NativeAttachUsb(int fd, ushort vendorId, ushort productId, byte[] deviceName);
 
@@ -196,6 +199,8 @@ namespace RealityLog.Rig
             throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeReportDevice(byte[] deviceJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeObserveTracking(byte[] trackingJson) => throw new DllNotFoundException(NotOnThisPlatform);
+        private static int NativeCheckTracking(byte[] trackingJson, byte[]? outJson, UIntPtr cap, out UIntPtr needed) =>
+            throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeOfflineScan(byte[] proofJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativePhoneLink(byte[] phoneJson) => throw new DllNotFoundException(NotOnThisPlatform);
         private static int NativeAttachUsb(int fd, ushort vendorId, ushort productId, byte[] deviceName) =>
@@ -332,6 +337,14 @@ namespace RealityLog.Rig
         /// </summary>
         public static void ObserveTracking(string trackingJson) =>
             Check("sx_rig_observe_tracking", () => NativeObserveTracking(Utf8(trackingJson)));
+
+        /// <summary>Observe this sample and return its tracking block without reading recording history.</summary>
+        public static string CheckTracking(string trackingJson)
+        {
+            var sample = Utf8(trackingJson);
+            return CallJson("sx_rig_check_tracking",
+                (byte[]? outJson, UIntPtr cap, out UIntPtr needed) => NativeCheckTracking(sample, outJson, cap, out needed));
+        }
 
         /// <summary>
         /// <c>sx_rig_attach_usb</c>. The fd stays owned by the caller (Kotlin's
