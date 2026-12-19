@@ -64,6 +64,7 @@ namespace RealityLog
         [SerializeField] private UnityEvent onRecordingStarted = default!;
 
         private bool isRecording = false;
+        private bool partialStart; // Keep retries on the cleanup path until the drain completes.
         private float recordingStartTime = 0f;
         private string? currentSessionDirectory = null;
         private Coroutine? stopCoroutine;
@@ -268,7 +269,7 @@ namespace RealityLog
             LastRigStopReceiptJson = null;
 
             // Generate session directory name if needed
-            if (generateTimestampedDirectories)
+            if (rigSession != null || generateTimestampedDirectories)
             {
                 var timestamp = rigSession ?? DateTime.Now.ToString("yyyyMMdd_HHmmss");
                 currentSessionDirectory = timestamp;
@@ -389,7 +390,15 @@ namespace RealityLog
             }
             catch
             {
-                // The rig is not armed yet; a start that failed releases its reservation.
+                // A later camera or the timer can throw with writers already open.
+                // Block another start until the usual encoder drain completes.
+                if (!isRecording)
+                {
+                    isRecording = true;
+                    partialStart = true;
+                    try { _ = StopRecordingAsync(); }
+                    catch (Exception cleanup) { Debug.LogException(cleanup); }
+                }
                 if (rigSession != null && rig is not null)
                 {
                     rig.Unreserve(rigSession);
@@ -449,7 +458,8 @@ namespace RealityLog
             }
 
             // Store directory name before resetting state
-            string savedDirectory = currentSessionDirectory ?? string.Empty;
+            // An incomplete start has no episode to seal or announce.
+            string savedDirectory = partialStart ? string.Empty : currentSessionDirectory ?? string.Empty;
             var completion = new System.Threading.Tasks.TaskCompletionSource<bool>(
                 System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
             stopInFlight = completion;
@@ -462,7 +472,7 @@ namespace RealityLog
             // (sx_rig_start_armed, seconds) is never waited on: the worker's stop waits for it,
             // and sx_rig_stop then ends its capture.
             var rig = RigCoordinator.Instance;
-            var cutoffTask = rig is null ? System.Threading.Tasks.Task.FromResult(true) : rig.RequestStopCutoff();
+            var cutoffTask = partialStart || rig is null ? System.Threading.Tasks.Task.FromResult(true) : rig.RequestStopCutoff();
             if (cutoffTask.IsCompleted)
             {
                 FinishStop(cutoffTask.Result);
@@ -526,10 +536,13 @@ namespace RealityLog
                         EndPhase($"stop_logging:{logger.name}");
                     }
 
-                    WriteStreamManifest(savedDirectory, Frames.End(GC.CollectionCount(0)));
-                    EndPhase("stream_manifest");
-                    WriteTrackingOriginRecord(savedDirectory);
-                    EndPhase("tracking_origin");
+                    if (!partialStart)
+                    {
+                        WriteStreamManifest(savedDirectory, Frames.End(GC.CollectionCount(0)));
+                        EndPhase("stream_manifest");
+                        WriteTrackingOriginRecord(savedDirectory);
+                        EndPhase("tracking_origin");
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -582,7 +595,7 @@ namespace RealityLog
                         foreach (var finisher in finisherThreads) finisher.Join();
                         EndPhase("stop_sessions"); // wall time of all finishers together
                         // Last: the rig's seal reads this session, so every OQC file is final first.
-                        receipt = StopRig(dataPath, savedDirectory);
+                        if (!partialStart) receipt = StopRig(dataPath, savedDirectory);
                         EndPhase("rig");
                     }
                     catch (Exception ex)
@@ -617,6 +630,7 @@ namespace RealityLog
             }
 
             HeadTrackingMonitor.EndRecording();
+            partialStart = false;
             isRecording = false;
             recordingStartTime = 0f;
             currentSessionDirectory = null;

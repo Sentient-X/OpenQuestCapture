@@ -85,6 +85,11 @@ int32_t sx_rig_observe_tracking(const char *tracking_json) {
     return SX_RIG_OK;
 }
 
+int32_t sx_rig_check_tracking(const char *tracking_json, char *out, size_t cap, size_t *needed) {
+    int32_t code = sx_rig_observe_tracking(tracking_json);
+    return code == SX_RIG_OK ? emit("{\"start_refusal\":null}", out, cap, needed) : code;
+}
+
 int32_t sx_rig_attach_usb(int32_t fd, uint16_t vendor_id, uint16_t product_id, const char *device_name) {
     (void)fd; (void)vendor_id; (void)product_id; (void)device_name;
     if (!g_open) return fail(SX_RIG_E_STATE, "state", "rig is not open");
