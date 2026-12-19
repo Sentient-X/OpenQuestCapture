@@ -50,5 +50,7 @@
         android:value="vr_only"/>
   </application>
   <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="true" />
-  <uses-feature android:name="com.oculus.feature.BOUNDARYLESS_APP" android:required="true"/>
+  <!-- No com.oculus.feature.BOUNDARYLESS_APP: without a saved boundary Horizon OS has no confirmed
+       floor and guesses one, 1.22 m below wherever the headset is (Sentient-X/sx#7274). Every pose is
+       recorded over the floor, so the headset needs the boundary a technician saved. -->
 </manifest>

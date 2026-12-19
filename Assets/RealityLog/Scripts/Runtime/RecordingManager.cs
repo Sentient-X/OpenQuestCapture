@@ -1152,6 +1152,17 @@ namespace RealityLog
             TrySubscribeToRecenterEvents();
             var manager = OVRManager.instance;
             var runtimeOrigin = OVRPlugin.GetTrackingOriginType().ToString();
+            var floor = ReadFloorReference();
+            var floorLine = $"[{Constants.LOG_TAG}] RecordingManager: floor for '{currentSessionDirectory}': {floor}";
+            if (floor.Doubt is string doubt)
+            {
+                Debug.LogWarning($"{floorLine}; {doubt}");
+            }
+            else
+            {
+                Debug.Log(floorLine);
+            }
+
             trackingOriginSession = new TrackingOriginSession
             {
                 schema = "openquest.tracking_origin/v1",
@@ -1169,7 +1180,26 @@ namespace RealityLog
                 recenter_count_at_start = OVRPlugin.GetLocalTrackingSpaceRecenterCount(),
                 recenter_count_at_stop = OVRPlugin.GetLocalTrackingSpaceRecenterCount(),
                 recenter_events = new List<TrackingOriginRecenterEvent>(),
+                boundary_configured = floor.BoundaryConfigured,
+                play_area_width_m = floor.PlayAreaWidthMeters,
+                play_area_depth_m = floor.PlayAreaDepthMeters,
+                head_height_tracked = floor.HeadHeightMeters.HasValue,
+                head_height_at_start_m = floor.HeadHeightMeters ?? 0f,
             };
+        }
+
+        /// <summary>The boundary and the head's height, read as PoseLogger reads hmd_poses.csv.</summary>
+        private static FloorReference ReadFloorReference()
+        {
+            var playArea = OVRPlugin.GetBoundaryDimensions(OVRPlugin.BoundaryType.PlayArea);
+            return new FloorReference(
+                OVRPlugin.GetBoundaryConfigured(),
+                playArea.x,
+                playArea.z,
+                OVRPlugin.GetNodePositionTracked(OVRPlugin.Node.Head)
+                    ? OVRPlugin.GetNodePoseStateImmediate(OVRPlugin.Node.Head).Pose.Position.y
+                    : (float?)null
+            );
         }
 
         private void OnTrackingOriginRecentered()
@@ -1350,6 +1380,11 @@ namespace RealityLog
             public int recenter_count_at_start;
             public int recenter_count_at_stop;
             public List<TrackingOriginRecenterEvent> recenter_events = new();
+            public bool boundary_configured;
+            public float play_area_width_m;
+            public float play_area_depth_m;
+            public bool head_height_tracked;
+            public float head_height_at_start_m;
         }
 
         [Serializable]
