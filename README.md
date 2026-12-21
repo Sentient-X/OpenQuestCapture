@@ -281,6 +281,18 @@ any rig USB device is on the bus; with neither, nothing below happens and record
   type the headset commissions as) has no default in code; `POST /api/enroll` refuses with
   `409 enroll_failed` (reason `pod_config_incomplete`) without it. The site (`factory_url`,
   `auth_url`) is written by enrollment: its `base_url`, else production.
+* **The floor (once per headset and room, by a technician wearing it):** poses are recorded over the
+  headset's floor. Horizon OS keeps the floor of a saved room-scale boundary fixed every time the
+  headset comes back to that room; with no saved boundary it guesses one 1.22 m below wherever the
+  headset is, and the guess moves between takes (sx#7274). Keep **Physical space features** on. In
+  the headset's boundary settings, create a **room-scale** boundary (not stationary), confirm the
+  floor by touching it with a controller, and draw it around the whole work area, table and chair
+  included. The app hides the boundary's walls while it runs (contextual boundaryless), so the
+  collector never sees them and nothing changes for them. Do it again only when the headset moves to
+  another room or asks for a boundary. Each take logs
+  `RecordingManager: floor for '<take>': boundary=..., play_area=..., head=...`, as a warning when no
+  room-scale boundary is saved or the head is outside 0.7-2.0 m, and the app logs
+  `RecordingManager: boundary NotSuppressed` if the OS shows the walls again. Neither refuses a take.
 * **Installing one APK on the whole fleet:** `scripts/install_fleet.sh [--jobs N] [--stop]
   [--keep-awake] [--dry-run] [--discover CIDR] <apk> [<target>...]`. Targets are adb serials or
   `ip[:5555]` (a pod provisioned without `--no-wifi` keeps Wi-Fi ADB on until it reboots), a list
@@ -349,7 +361,9 @@ any rig USB device is on the bus; with neither, nothing below happens and record
 
 `tracking_origin.json` records the configured and runtime tracking-origin modes, whether
 recentering was allowed, the runtime floor-reference semantics, the recenter counter at both
-session boundaries, and every observed recenter event on the shared monotonic clock.
+session boundaries, and every observed recenter event on the shared monotonic clock. It also
+records whether the headset has a boundary, its play area, whether its walls were hidden, and the
+head's height when the take began.
 
 ---
 

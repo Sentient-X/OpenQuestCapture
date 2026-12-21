@@ -50,5 +50,10 @@
         android:value="vr_only"/>
   </application>
   <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="true" />
-  <uses-feature android:name="com.oculus.feature.BOUNDARYLESS_APP" android:required="true"/>
+  <!-- Contextual boundaryless, not com.oculus.feature.BOUNDARYLESS_APP (the two are exclusive). A
+       boundaryless app runs with no saved boundary, so Horizon OS keeps re-guessing the floor 1.22 m
+       below wherever the headset is (Sentient-X/sx#7274). Here the app runs over the room-scale
+       boundary a technician saved once, whose floor stays put, and RecordingManager asks the OS to
+       hide that boundary's walls while passthrough is on, so a collector never sees them. -->
+  <uses-permission android:name="com.oculus.permission.BOUNDARY_VISIBILITY" />
 </manifest>

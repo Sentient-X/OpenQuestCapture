@@ -113,6 +113,12 @@ MONO_PATH="$unity_managed" "$mono" "$out/episode-length-harness.exe"
     "$repo/Assets/RealityLog/Scripts/Runtime/Camera/CaptureFailureWatch.cs"
 "$mono" "$out/head-video-gap-harness.exe"
 
+# FloorReference: a guessed floor or an impossible head height is named at the start of a take (sx#7274).
+"$mono" "$csc" -nologo -nullable:enable -langversion:9 \
+    -out:"$out/floor-reference-harness.exe" "$here/FloorReferenceHarness.cs" \
+    "$repo/Assets/RealityLog/Scripts/Runtime/FloorReference.cs"
+"$mono" "$out/floor-reference-harness.exe"
+
 # PodStatusBoard: the recordings menu's Pod status block and the last start's refusal.
 "$mono" "$csc" -nologo -nullable:enable -langversion:9 -r:"$newtonsoft" -r:"$facades/netstandard.dll" \
     -out:"$out/pod-status-harness.exe" "$here/PodStatusBoardHarness.cs" "$notices" \

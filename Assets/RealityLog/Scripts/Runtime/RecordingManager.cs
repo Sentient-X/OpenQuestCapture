@@ -157,6 +157,7 @@ namespace RealityLog
             busyCpuLevel = OVRManager.suggestedCpuPerfLevel;
             busyGpuLevel = OVRManager.suggestedGpuPerfLevel;
             Debug.Log($"[{Constants.LOG_TAG}] RecordingManager: the runtime started at CPU/GPU level {busyCpuLevel}/{busyGpuLevel}");
+            HideSavedBoundary();
             // Auto-discover body tracking loggers if not assigned in Inspector
             if (bodyTrackingLoggers == null || bodyTrackingLoggers.Length == 0)
             {
@@ -863,8 +864,41 @@ namespace RealityLog
             StopForTeardown("OnApplicationQuit");
         }
 
+        /// <summary>
+        /// Contextual boundaryless (sx#7274): the app runs over the room-scale boundary saved once per
+        /// headset and room, so its floor is the one a technician confirmed, and asks Horizon OS to hide
+        /// that boundary's walls. Passthrough is always on in this app, which the OS requires before it
+        /// hides them; OVRManager repeats the request every frame until the OS agrees.
+        /// </summary>
+        private void HideSavedBoundary()
+        {
+            var manager = OVRManager.instance;
+            if (manager == null)
+            {
+                Debug.LogWarning($"[{Constants.LOG_TAG}] RecordingManager: no OVRManager, so the boundary stays visible");
+                return;
+            }
+
+            manager.shouldBoundaryVisibilityBeSuppressed = true;
+            OVRManager.BoundaryVisibilityChanged += OnBoundaryVisibilityChanged;
+        }
+
+        private void OnBoundaryVisibilityChanged(OVRPlugin.BoundaryVisibility visibility)
+        {
+            var line = $"[{Constants.LOG_TAG}] RecordingManager: boundary {visibility}";
+            if (visibility == OVRPlugin.BoundaryVisibility.Suppressed)
+            {
+                Debug.Log(line);
+            }
+            else
+            {
+                Debug.LogWarning($"{line}; the OS shows the boundary walls again");
+            }
+        }
+
         private void OnDestroy()
         {
+            OVRManager.BoundaryVisibilityChanged -= OnBoundaryVisibilityChanged;
             recordingPauseStartTime = null; // Clear any pending grace period on destroy.
 
             if (isRecording)
@@ -1152,6 +1186,17 @@ namespace RealityLog
             TrySubscribeToRecenterEvents();
             var manager = OVRManager.instance;
             var runtimeOrigin = OVRPlugin.GetTrackingOriginType().ToString();
+            var floor = ReadFloorReference();
+            var floorLine = $"[{Constants.LOG_TAG}] RecordingManager: floor for '{currentSessionDirectory}': {floor}";
+            if (floor.Doubt is string doubt)
+            {
+                Debug.LogWarning($"{floorLine}; {doubt}");
+            }
+            else
+            {
+                Debug.Log(floorLine);
+            }
+
             trackingOriginSession = new TrackingOriginSession
             {
                 schema = "openquest.tracking_origin/v1",
@@ -1169,7 +1214,27 @@ namespace RealityLog
                 recenter_count_at_start = OVRPlugin.GetLocalTrackingSpaceRecenterCount(),
                 recenter_count_at_stop = OVRPlugin.GetLocalTrackingSpaceRecenterCount(),
                 recenter_events = new List<TrackingOriginRecenterEvent>(),
+                boundary_configured = floor.BoundaryConfigured,
+                play_area_width_m = floor.PlayAreaWidthMeters,
+                play_area_depth_m = floor.PlayAreaDepthMeters,
+                head_height_tracked = floor.HeadHeightMeters.HasValue,
+                head_height_at_start_m = floor.HeadHeightMeters ?? 0f,
+                boundary_hidden = manager != null && manager.isBoundaryVisibilitySuppressed,
             };
+        }
+
+        /// <summary>The boundary and the head's height, read as PoseLogger reads hmd_poses.csv.</summary>
+        private static FloorReference ReadFloorReference()
+        {
+            var playArea = OVRPlugin.GetBoundaryDimensions(OVRPlugin.BoundaryType.PlayArea);
+            return new FloorReference(
+                OVRPlugin.GetBoundaryConfigured(),
+                playArea.x,
+                playArea.z,
+                OVRPlugin.GetNodePositionTracked(OVRPlugin.Node.Head)
+                    ? OVRPlugin.GetNodePoseStateImmediate(OVRPlugin.Node.Head).Pose.Position.y
+                    : (float?)null
+            );
         }
 
         private void OnTrackingOriginRecentered()
@@ -1350,6 +1415,12 @@ namespace RealityLog
             public int recenter_count_at_start;
             public int recenter_count_at_stop;
             public List<TrackingOriginRecenterEvent> recenter_events = new();
+            public bool boundary_configured;
+            public float play_area_width_m;
+            public float play_area_depth_m;
+            public bool head_height_tracked;
+            public float head_height_at_start_m;
+            public bool boundary_hidden;
         }
 
         [Serializable]
