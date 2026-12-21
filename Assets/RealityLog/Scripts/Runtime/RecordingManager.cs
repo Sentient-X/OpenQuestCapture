@@ -694,11 +694,16 @@ namespace RealityLog
         public (string session, HeadVideoGap gap)? HeadVideoStalled { get; private set; }
 
         /// <summary>
-        /// Main thread, once per recording whose head camera stalled while it recorded (the recording
-        /// is still running): the HTTP controller buzzes, shows the seal's notice now and stops it as
-        /// failed through the stop path, instead of the collector recording on for minutes to a refusal.
+        /// Main thread, once per recording whose head camera has lost more frames than the seal allows
+        /// (<see cref="HeadVideoGap.SealRefuses"/>; the recording is still running): the HTTP controller
+        /// buzzes, shows the seal's notice now and stops it as failed through the stop path, instead of
+        /// the collector recording on to a certain refusal. A stall the seal keeps is only logged
+        /// (<see cref="HeadVideoGapsKept"/>) and the take records on.
         /// </summary>
         public event Action<string, HeadVideoGap>? HeadVideoGapped;
+
+        /// <summary>Stalls of this session's head cameras that the seal keeps (the take recorded on); reset at each start.</summary>
+        public int HeadVideoGapsKept { get; private set; }
 
         // This session's stall watch, polled with the failure watch; null while none records.
         private (HeadVideoGapWatch watch, int generation, string session)? gapWatch;
@@ -714,6 +719,7 @@ namespace RealityLog
         {
             CaptureFailed = null;
             HeadVideoStalled = null;
+            HeadVideoGapsKept = 0;
             var generation = System.Threading.Interlocked.Increment(ref captureWatchGeneration);
             var providers = cameraProviders.OfType<VideoRecorderSurfaceProvider>().ToArray();
             var eyes = providers
@@ -753,6 +759,13 @@ namespace RealityLog
             }
             if (gapWatch is { } stalls && stalls.generation == armed.generation && stalls.watch.Poll() is { } gap)
             {
+                if (!gap.SealRefuses)
+                {
+                    // The seal keeps this stall as a stream_gap finding: record on, keep watching.
+                    HeadVideoGapsKept++;
+                    Debug.LogWarning($"[{Constants.LOG_TAG}] RecordingManager: {gap.Describe()}");
+                    return;
+                }
                 gapWatch = null;
                 Debug.LogError($"[{Constants.LOG_TAG}] RecordingManager: {gap.Describe()}");
                 if (System.Threading.Volatile.Read(ref captureWatchGeneration) != stalls.generation

@@ -1,9 +1,10 @@
 // Host check of Assets/RealityLog/Scripts/Runtime/Camera/HeadVideoGapWatch.cs: two eyes polled at
 // ~4 Hz through the recorder's existing counters; an eye that keeps its 30 Hz cadence (with the
 // encoder's lag and the poll's phase) reports nothing, a single lost exposure reports nothing (the
-// stop's capture report names it), and a stall the seal is certain to refuse is reported once, with
-// the eye, the frames lost, the gap, when it began and whether the camera thread or the camera took
-// it. Also the capture report's integer reader. Run by test_binding.sh; not part of the Unity project.
+// stop's capture report names it), each stall is reported as it ends with the eye, the frames lost,
+// the gap, when it began and whether the camera thread or the camera took it, as one the seal keeps
+// (the take records on) until an eye has lost more than the 60 frames the seal allows between the
+// eyes, which is reported once as a refusal (the take is stopped). Also the capture report's integer reader. Run by test_binding.sh; not part of the Unity project.
 using System;
 using System.Collections.Generic;
 using RealityLog.Camera;
@@ -116,10 +117,15 @@ static class HeadVideoGapHarness
             Expect(gap != null && gap.AtSeconds >= 131 && gap.AtSeconds <= 135, $"about when it began ({gap?.AtSeconds:F0} s)");
             Expect(gap != null && gap.CameraThreadBlocked, "and that the eye's camera thread took the gap");
             Expect(gap != null && gap.Describe().Contains("the right head camera (right_camera.mp4) skipped") && gap.Describe().Contains("camera thread was blocked"),
-                "in one sentence for the log and rig_refusal.json");
+                "in one sentence for the log");
             Expect(gap != null && now - 134_020 <= 1000, $"within a second of the stall's end (reported at {now / 1000:F2} s)");
+            Expect(gap != null && !gap.SealRefuses && gap.Describe().Contains("the take records on"),
+                "as a stall the seal keeps (30 frames, within the 60 the eyes may differ): the take records on");
             left.Stall(200_000, 201_000, false);
-            Expect(Run(watch, 260_000, t => now = t) == null, "only once per watch: a later stall of the other eye is not a second cause");
+            var later = Run(watch, 260_000, t => now = t);
+            Expect(later != null && later.Eye == "left_camera.mp4" && !later.SealRefuses,
+                "a later stall of the other eye is reported too, as its own, and kept");
+            Expect(Run(watch, 300_000, t => now = t) == null, "and nothing more while both eyes keep cadence");
             Expect(HeadVideoGap.NoticeCode == "seal_video_gap", "its notice is the seal's own seal_video_gap");
         }
 
@@ -132,6 +138,60 @@ static class HeadVideoGapHarness
             var gap = Run(watch, 120_000, t => now = t);
             Expect(gap != null && !gap.CameraThreadBlocked && gap.Describe().Contains("the camera delivered no frames"),
                 "a stall with a short callback is the camera's, not the thread's");
+        }
+
+        // A camera that stops for good 60 s in (no next frame, so no interval): the take is stopped once
+        // the eye has lost more than 60 frames, ~2 s in, as a refusal.
+        {
+            var left = new Eye("left_camera.mp4", 70); var right = new Eye("right_camera.mp4", 70);
+            right.Stall(60_000, 10_000_000, threadBlocked: false);
+            double now = 0;
+            var watch = new HeadVideoGapWatch(new (string, Func<HeadVideoSample?>)[]
+            {
+                (left.Name, () => left.Sample(now)), (right.Name, () => right.Sample(now)),
+            });
+            var gap = Run(watch, 120_000, t => now = t);
+            Expect(gap != null && gap.Eye == "right_camera.mp4" && gap.SealRefuses, "a camera that never delivers again is a refusal");
+            Expect(gap != null && gap.TotalLostFrames > HeadVideoGapWatch.SealRefusesLostFrames && gap.TotalLostFrames <= 76,
+                $"once it has lost just over 60 frames ({gap?.TotalLostFrames})");
+            Expect(now >= 62_000 && now <= 63_000, $"about 2 s after it stopped (at {now / 1000:F2} s)");
+            Expect(gap != null && gap.Describe().Contains("so the take is stopped"), "and says the take is stopped");
+            Expect(Run(watch, 200_000, t => now = t) == null, "then the watch reports nothing more");
+        }
+
+        // Three 1 s stalls of one eye: the first two are kept (30, then 60 frames lost), the third takes
+        // the eye past 60 and is the one refusal.
+        {
+            var left = new Eye("left_camera.mp4", 70); var right = new Eye("right_camera.mp4", 70);
+            left.Stall(30_000, 31_000, false); left.Stall(90_000, 91_000, false); left.Stall(150_000, 151_000, false);
+            double now = 0;
+            var watch = new HeadVideoGapWatch(new (string, Func<HeadVideoSample?>)[]
+            {
+                (left.Name, () => left.Sample(now)), (right.Name, () => right.Sample(now)),
+            });
+            var first = Run(watch, 600_000, t => now = t);
+            var second = Run(watch, 600_000, t => now = t);
+            var third = Run(watch, 600_000, t => now = t);
+            Expect(first != null && !first.SealRefuses && second != null && !second.SealRefuses,
+                $"the first two 1 s stalls are kept ({first?.TotalLostFrames}, {second?.TotalLostFrames} frames lost)");
+            Expect(third != null && third.SealRefuses && third.TotalLostFrames > 60, $"the third is the refusal ({third?.TotalLostFrames} lost)");
+            Expect(now >= 150_000 && now <= 152_500, $"during the third stall (at {now / 1000:F2} s)");
+            Expect(Run(watch, 600_000, t => now = t) == null, "and nothing after it");
+        }
+
+        // Both eyes 0.6 s dark together (the other floor shape): two kept stalls, no refusal.
+        {
+            var left = new Eye("left_camera.mp4", 70); var right = new Eye("right_camera.mp4", 90);
+            left.Stall(45_000, 45_640, false); right.Stall(45_000, 45_620, false);
+            double now = 0;
+            var watch = new HeadVideoGapWatch(new (string, Func<HeadVideoSample?>)[]
+            {
+                (left.Name, () => left.Sample(now)), (right.Name, () => right.Sample(now)),
+            });
+            var a = Run(watch, 120_000, t => now = t);
+            var b = Run(watch, 120_000, t => now = t);
+            Expect(a != null && b != null && a.Eye != b.Eye && !a.SealRefuses && !b.SealRefuses, "both eyes dark 0.6 s together: each eye's stall kept");
+            Expect(Run(watch, 120_000, t => now = t) == null, "and no refusal");
         }
 
         // The count alone is not enough: an encoder that falls 15 frames behind and catches up (no
