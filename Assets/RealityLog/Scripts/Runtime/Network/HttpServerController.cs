@@ -284,8 +284,9 @@ namespace RealityLog.Network
         }
 
         /// <summary>
-        /// Main thread, once per recording whose head camera stalled while it recorded
-        /// (RecordingManager's watch of the recorder's live counters, OQC#44): the episode is stopped
+        /// Main thread, once per recording whose head camera has lost more frames than the seal allows
+        /// between the eyes (RecordingManager's watch of the recorder's live counters, OQC#44; a stall
+        /// the seal keeps never reaches here, the take records on): the episode is stopped
         /// as failed now, with the seal's own notice (seal_video_gap: "the {side} head camera skipped
         /// frames"), instead of recording on for minutes to the same refusal at the seal (the 109
         /// refused takes of 2026-11-22 averaged 434 s). The cause is kept beside the session as
@@ -295,6 +296,7 @@ namespace RealityLog.Network
         /// </summary>
         private void OnHeadVideoGap(string session, RealityLog.Camera.HeadVideoGap gap)
         {
+            if (!gap.SealRefuses) return;
             var refusal = new JObject
             {
                 ["code"] = "head_video_gap",

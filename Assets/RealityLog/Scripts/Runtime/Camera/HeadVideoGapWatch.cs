@@ -31,13 +31,25 @@ namespace RealityLog.Camera
         }
     }
 
-    /// <summary>A head camera's exposure stream stalling mid-episode: which eye, how long, when, and where.</summary>
+    /// <summary>
+    /// A head camera's exposure stream stalling mid-episode: which eye, how long, when, and where, and
+    /// whether the take can still seal (<see cref="SealRefuses"/>).
+    /// </summary>
     public sealed class HeadVideoGap
     {
         public string Eye { get; }
         public string Side { get; }
-        /// <summary>Selected frames the eye fell behind the 30 Hz grid by (the seal's inferred drops).</summary>
+        /// <summary>Selected frames this stall cost the eye against the 30 Hz grid (the seal's inferred drops).</summary>
         public long LostFrames { get; }
+        /// <summary>Selected frames the eye has lost since the take began, this stall included.</summary>
+        public long TotalLostFrames { get; }
+        /// <summary>
+        /// True once the eye has lost more than <see cref="HeadVideoGapWatch.SealRefusesLostFrames"/>
+        /// frames: the two eyes are then further apart than the seal's frame-count bound, so the take is
+        /// certain to be refused and recording on only costs the collector time. False for a stall the
+        /// seal keeps (a <c>stream_gap</c> finding on the sealed episode): the take records on.
+        /// </summary>
+        public bool SealRefuses { get; }
         /// <summary>The longest interval between two camera frames of this eye, ms.</summary>
         public double GapMs { get; }
         /// <summary>About when the stall began, seconds into the recording.</summary>
@@ -53,11 +65,14 @@ namespace RealityLog.Camera
         /// <summary>The notice the seal shows for this refusal (sx packages/sx-pod-runtime notice.rs), shown now instead.</summary>
         public const string NoticeCode = "seal_video_gap";
 
-        public HeadVideoGap(string eye, long lostFrames, double gapMs, double atSeconds, bool cameraThreadBlocked, double frameCallbackMaxMs)
+        public HeadVideoGap(string eye, long lostFrames, double gapMs, double atSeconds, bool cameraThreadBlocked, double frameCallbackMaxMs,
+            long totalLostFrames = -1, bool sealRefuses = true)
         {
             Eye = eye;
             Side = CaptureFailureWatch.SideOf(eye);
             LostFrames = lostFrames;
+            TotalLostFrames = totalLostFrames < 0 ? lostFrames : totalLostFrames;
+            SealRefuses = sealRefuses;
             GapMs = gapMs;
             AtSeconds = atSeconds;
             CameraThreadBlocked = cameraThreadBlocked;
@@ -70,15 +85,33 @@ namespace RealityLog.Camera
             var where = CameraThreadBlocked
                 ? $"its camera thread was blocked for {FrameCallbackMaxMs / 1000.0:F2} s"
                 : "the camera delivered no frames";
+            var verdict = SealRefuses
+                ? string.Format(CultureInfo.InvariantCulture,
+                    "it has lost {0} frames in this take, more than the {1} the seal allows between the eyes, so the take is stopped",
+                    TotalLostFrames, HeadVideoGapWatch.SealRefusesLostFrames)
+                : string.Format(CultureInfo.InvariantCulture,
+                    "the take records on and the seal keeps the gap as a stream_gap finding ({0} frames lost in this take)",
+                    TotalLostFrames);
             return string.Format(CultureInfo.InvariantCulture,
-                "the {0} head camera ({1}) skipped {2} frames ({3:F2} s) about {4:F0} s into the take; {5}; the seal refuses any gap over 73 ms",
-                Side, Eye, LostFrames, GapMs / 1000.0, AtSeconds, where);
+                "the {0} head camera ({1}) skipped {2} frames ({3:F2} s) about {4:F0} s into the take; {5}; {6}",
+                Side, Eye, LostFrames, GapMs / 1000.0, AtSeconds, where, verdict);
         }
     }
 
     /// <summary>
     /// Watches both head cameras' exposure streams while an episode records, through the counters the
-    /// recorder already exposes, and reports a stall the seal is certain to refuse as soon as it happens.
+    /// recorder already exposes, and reports each stall as soon as it is over.
+    ///
+    /// A stall the seal keeps is reported with <see cref="HeadVideoGap.SealRefuses"/> false and the take
+    /// records on: since sx 3edb31aaf1 ("seal every take", 2026-11-24) a head-video gap is a
+    /// <c>stream_gap</c> finding on the sealed episode, not a refusal, and the eyes may be up to 60
+    /// frames apart (sx-seal <c>HEAD_VIDEO_FRAME_COUNT_DELTA_MAX</c>). Stopping on every 0.3 s stall
+    /// ended the take ~1.3 s after the stall with a Refused cue, cutting the collector off mid-task: on
+    /// 2026-12-21, 27 of the last 70 takes of 19 floor headsets (build 137) ended this way, every one of
+    /// them with its only stall in its last 1.8 s. Only an eye that has lost more than
+    /// <see cref="SealRefusesLostFrames"/> frames is reported with SealRefuses true, once, and that take
+    /// is stopped: the seal is then certain to refuse it. The deficit alone decides that, so a camera
+    /// that never delivers again (no next frame, so no interval) still stops the take.
     ///
     /// On 2026-11-22, 109 of 891 takes across 12 pods and three builds were refused for a
     /// <c>head_video interior gap</c>: 66 of exactly one lost 20 ms lattice exposure (a 60 ms gap) and
@@ -110,6 +143,17 @@ namespace RealityLog.Camera
         public const long SettleFrames = 30;
         /// <summary>A callback this share of the gap long means the thread, not the camera, took the gap.</summary>
         public const double BlockedShare = 0.8;
+        /// <summary>
+        /// Frames one eye may lose before the take is stopped: the seal refuses eyes more than 60 frames
+        /// apart (sx-seal <c>HEAD_VIDEO_FRAME_COUNT_DELTA_MAX</c>, two eyes' one-second allowances).
+        /// </summary>
+        public const int SealRefusesLostFrames = 60;
+        /// <summary>
+        /// Growth of the deficit between two polls below which the eye is delivering again: a stalled
+        /// eye falls 7.5 frames further behind per 250 ms poll, a recording one moves by the encoder's
+        /// lag and the poll's phase (a frame or two).
+        /// </summary>
+        public const double ResumedGrowthFrames = 3.0;
 
         private sealed class Eye
         {
@@ -117,6 +161,9 @@ namespace RealityLog.Camera
             public readonly Func<HeadVideoSample?> Read;
             public double Floor = double.PositiveInfinity;
             public int Exceeding;
+            public int Refusing;
+            /// <summary>The eye's lost frames already reported as stalls the seal keeps.</summary>
+            public double Reported;
             public double LastDeficit;
             public long LastIntervalNs;
 
@@ -144,7 +191,11 @@ namespace RealityLog.Camera
         public static double Deficit(HeadVideoSample sample) =>
             sample.ElapsedMs * FrameRateHz / 1000.0 - sample.WrittenFrames;
 
-        /// <summary>The first stall, once; null while both eyes keep their cadence and after it was reported.</summary>
+        /// <summary>
+        /// The next stall: each stall the seal keeps once, as it ends; then, once, the stall that makes the
+        /// seal certain to refuse, after which the watch reports nothing more. Null while both eyes keep
+        /// their cadence.
+        /// </summary>
         public HeadVideoGap? Poll()
         {
             if (reported) return null;
@@ -162,25 +213,48 @@ namespace RealityLog.Camera
                 }
                 if (sample is not { } s) continue;
                 var deficit = Deficit(s);
+                var growth = deficit - eye.LastDeficit;
                 eye.LastDeficit = deficit;
                 eye.LastIntervalNs = s.FrameIntervalMaxNs;
                 if (s.WrittenFrames < SettleFrames) continue;
                 if (deficit < eye.Floor) eye.Floor = deficit;
                 var lost = deficit - eye.Floor;
-                var stalled = lost >= MinLostFrames && s.FrameIntervalMaxNs >= MinIntervalNs;
-                eye.Exceeding = stalled ? eye.Exceeding + 1 : 0;
-                if (eye.Exceeding < PersistPolls) continue;
-                reported = true;
                 var gapMs = s.FrameIntervalMaxNs / 1e6;
                 var callbackMs = s.FrameCallbackMaxNs / 1e6;
                 var at = Math.Max(0.0, s.ElapsedMs / 1000.0 - gapMs / 1000.0 - (PersistPolls - 1) * CaptureFailureWatch.PollIntervalMs / 1000.0);
+                // The deficit alone: a camera that stopped for good has no next frame, so no interval.
+                eye.Refusing = lost > SealRefusesLostFrames ? eye.Refusing + 1 : 0;
+                if (eye.Refusing >= PersistPolls)
+                {
+                    reported = true;
+                    return new HeadVideoGap(
+                        eye.Name,
+                        (long)Math.Round(lost - eye.Reported),
+                        gapMs,
+                        at,
+                        callbackMs >= BlockedShare * gapMs,
+                        callbackMs,
+                        (long)Math.Round(lost),
+                        sealRefuses: true);
+                }
+                // A new stall, once it is over: frames lost since the last one reported, corroborated by a
+                // long interval (the recorder's running maximum, so after a first stall only the eye
+                // delivering again, the deficit no longer growing, says this one has ended).
+                var fresh = lost - eye.Reported;
+                var stalled = fresh >= MinLostFrames && s.FrameIntervalMaxNs >= MinIntervalNs && growth < ResumedGrowthFrames;
+                eye.Exceeding = stalled ? eye.Exceeding + 1 : 0;
+                if (eye.Exceeding < PersistPolls) continue;
+                eye.Exceeding = 0;
+                eye.Reported = lost;
                 return new HeadVideoGap(
                     eye.Name,
-                    (long)Math.Round(lost),
+                    (long)Math.Round(fresh),
                     gapMs,
                     at,
                     callbackMs >= BlockedShare * gapMs,
-                    callbackMs);
+                    callbackMs,
+                    (long)Math.Round(lost),
+                    sealRefuses: false);
             }
             return null;
         }
