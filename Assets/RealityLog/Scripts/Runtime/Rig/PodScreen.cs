@@ -110,16 +110,18 @@ namespace RealityLog.Rig
         public PodDeviceState State { get; }
         /// <summary>The failure's own words, for the logs and to place its notice; never shown.</summary>
         public string Failure { get; }
+        public OperatorNotice? Notice { get; }
 
         public PodDeviceRow(string name, string value, string pill, PodTone tone, string hint,
-            string role, string side, string port, PodDeviceState state, string failure = "")
+            string role, string side, string port, PodDeviceState state, string failure = "", OperatorNotice? notice = null)
         {
+            Notice = notice;
             Failure = failure;
             Name = name;
             Value = value;
             Pill = pill;
             Tone = tone;
-            Hint = hint;
+            Hint = notice == null ? hint : OperatorNotices.Render(notice).Action;
             Role = role;
             Side = side;
             Port = port;
@@ -405,8 +407,7 @@ namespace RealityLog.Rig
                 refusal = new StartRefusal(Str(rigRefusal["code"]), Str(rigRefusal["message"]), null,
                     OperatorNotices.ForRefusal(Str(rigRefusal["code"]), rigRefusal["detail"]?.ToString(Formatting.None) ?? ""));
             }
-            var failures = FailureTexts(status, refusal);
-            Devices(screen, status, failures, liveness, now);
+            Devices(screen, status, refusal, liveness, now);
             Collection(screen, status);
             (screen.Upload, screen.UploadTone, _) = UploadState(status);
             Episodes(screen, status);
@@ -764,7 +765,8 @@ namespace RealityLog.Rig
             }
             foreach (var device in screen.Devices)
             {
-                if (device.Tone == PodTone.Error) return PodBlocker.Of(DeviceNotice(device), PodTone.Error);
+                if (device.Tone == PodTone.Error)
+                    return PodBlocker.Of(device.Notice ?? DeviceNotice(device), PodTone.Error);
             }
             if (StartBlocker(status) is { } certain) return certain;
             if (factory != null)
@@ -880,24 +882,45 @@ namespace RealityLog.Rig
             return FailureNotice(problems, side, part) ?? OperatorNotice.Of("rig_check_failed");
         }
 
+        // A generic start refusal does not identify a device. Keep the legacy fallback for it.
+        private static bool AppliesToDevice(OperatorNotice notice, string side, string part) =>
+            (notice.Code is "usb_bandwidth" or "camera_memory" or "device_memory" or "storage_failure" or "device_disconnected") &&
+            (!notice.Args.TryGetValue("side", out var namedSide) || namedSide == side) &&
+            (!notice.Args.TryGetValue("part", out var namedPart) || namedPart == NoticePart(part));
+
         /// <summary>The notice a device failure's words name, for a device row; null when none is known.</summary>
         public static OperatorNotice? FailureNotice(string detail, string side, string part)
         {
+            // Cleanup and receipt errors can follow the original failure. Only the first cause counts.
             var lower = detail.ToLowerInvariant();
+            static string Before(string text, string suffix)
+            {
+                var at = text.IndexOf(suffix, StringComparison.Ordinal);
+                return at < 0 ? text : text.Substring(0, at);
+            }
+            lower = Before(Before(lower, "; release failed:"), "; its stop.json could not be written");
+            if (lower.Contains("camera files: ")) return OperatorNotice.Of("storage_failure");
+            if (lower.Contains("was detached") || lower.Contains("disconnected"))
+                return OperatorNotice.Of("device_disconnected", ("side", side), ("part", part));
             if (lower.Contains("sends nothing") || lower.Contains("0 bytes received") || lower.Contains("another app"))
                 return OperatorNotice.Of("usb_other_app", ("side", side), ("part", part));
-            // ENOMEM on a wrist stream is the kernel's per-URB allocation after a seal (embodiments #306
-            // retries it); only a hub's bandwidth refusal is the hub's.
-            if (lower.Contains("os error 12") || lower.Contains("out of memory"))
+            // ENOSPC means USB bandwidth only during camera stream admission.
+            const string prefix = "streaming: ";
+            var at = lower.IndexOf(prefix, StringComparison.Ordinal);
+            if (part == "wrist_camera" && at >= 0)
+            {
+                var stream = lower.Substring(at + prefix.Length);
+                if (stream.StartsWith("usb bandwidth refused at ", StringComparison.Ordinal) || stream.Contains("(os error 28)"))
+                    return OperatorNotice.Of("usb_bandwidth", ("side", side), ("part", part));
+            }
+            if (lower.Contains("(os error 12)") || lower.EndsWith("os error 12", StringComparison.Ordinal) || lower.Contains("out of memory"))
                 return part == "wrist_camera"
                     ? OperatorNotice.Of("camera_memory", ("side", side), ("part", part))
-                    : OperatorNotice.Of("usb_bandwidth");
+                    : OperatorNotice.Of("device_memory");
             // The rig's encoder liveness law (notice.rs of_problem / of_stop): a sensor that keeps
             // falling silent, before a start or the cause of a take it stopped.
             if (lower.Contains("stopped sending") || (lower.Contains("no sample") && part == "gripper_sensor"))
                 return OperatorNotice.Of("gripper_sensor_silent", ("side", side), ("part", part));
-            if (lower.Contains("was detached") || lower.Contains("device_disconnected") || lower.Contains("disconnected"))
-                return OperatorNotice.Of("device_disconnected", ("side", side), ("part", part));
             if (lower.Contains("no device fills this role") || lower.Contains("no device on"))
                 return OperatorNotice.Of("device_missing", ("side", side), ("part", part));
             if (lower.Contains("permission")) return OperatorNotice.Of("usb_permission");
@@ -955,7 +978,7 @@ namespace RealityLog.Rig
             return "";
         }
 
-        private static void Devices(PodScreen screen, JObject? status, List<string> failures, StreamLiveness liveness, DateTime now)
+        private static void Devices(PodScreen screen, JObject? status, StartRefusal? refusal, StreamLiveness liveness, DateTime now)
         {
             if (Bool(status, "expected") != true)
             {
@@ -993,11 +1016,19 @@ namespace RealityLog.Rig
             }
             else
             {
+                var failures = FailureTexts(status, refusal);
                 var lastFailed = LastFailedAttempt(status);
                 foreach (var (role, name, side, part) in Roles)
                 {
                     var entry = roles!.OfType<JObject>().FirstOrDefault(r => Str(r["role"]) == role);
                     var row = DeviceRow(entry, role, name, side, part, recording, FailureFor(failures, side, part), liveness, now);
+                    if (row.State == PodDeviceState.Failed && row.Tone == PodTone.Error &&
+                        refusal?.Notice is { } notice && refusal.Message.Contains(row.Failure) &&
+                        AppliesToDevice(notice, side, part))
+                    {
+                        row = new PodDeviceRow(name, row.Value, row.Pill, row.Tone, row.Hint,
+                            role, side, row.Port, row.State, row.Failure, notice);
+                    }
                     // A side recording without its encoder (libsx_rig's jaw.{side}): amber, never a
                     // blocker; its grip is worked out later from the wrist camera (sx#4998).
                     if (part == "encoder" && JawFromTags(status, side) is { } withoutSensor)
@@ -1011,9 +1042,11 @@ namespace RealityLog.Rig
                     var earlier = lastFailed.Length > 0 ? FailureFor(new[] { lastFailed }, side, part) : "";
                     if (row.Tone is PodTone.Good or PodTone.Neutral && !recording && earlier.Length > 0)
                     {
+                        var previous = LastFailure(status);
                         var hint = Hint(earlier, side, NoticePart(part));
                         row = new PodDeviceRow(name, row.Value, "Failed last episode", PodTone.Warning, hint.Length > 0 ? hint : Action("device_silent"),
-                            role, side, row.Port, PodDeviceState.Failed, earlier);
+                            role, side, row.Port, PodDeviceState.Failed, earlier,
+                            previous != null && AppliesToDevice(previous, side, part) ? previous : null);
                     }
                     screen.Devices.Add(row);
                 }
