@@ -6,8 +6,10 @@ using RealityLog.Common;
 namespace RealityLog.Camera
 {
     /// <summary>
-    /// Holds the headset display at 72 Hz while the app runs. What the head cameras need is a rate
-    /// that never changes, not a particular rate: a change of the display rate with display sync
+    /// Holds the headset display at <see cref="RealityLog.Rig.PodScreenBoard.CaptureHz"/> (80 Hz) while
+    /// the app runs. It must be a rate without passthrough display sync, which 72 Hz has (the 1 s one-eye
+    /// stall: the flicker sensor moves the colour cameras' mux; see PodScreenBoard.CaptureHz), and one
+    /// that never changes: a change of the display rate with display sync
     /// active re-applies the colour cameras' mux (SensorService "Setting camera mux mode"), which
     /// withholds one eye's frames for ~1 s and, while the display-synced mux holds, leaves the eyes
     /// unpaired (79 % within 3 ms). With the rate pinned (adb `debug.oculus.refreshRate`) every panel
@@ -29,7 +31,7 @@ namespace RealityLog.Camera
     /// </summary>
     public class CaptureDisplayRate : MonoBehaviour
     {
-        public const float CaptureHz = 72f;
+        public const float CaptureHz = (float)RealityLog.Rig.PodScreenBoard.CaptureHz;
         private const float CheckSeconds = 5f;
         /// <summary>Consecutive sets the system did not hold before the app stops hammering it.</summary>
         public const int MaxRefusals = 3;
