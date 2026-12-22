@@ -37,6 +37,17 @@ namespace RealityLog.Camera
         private Coroutine? resumeCoroutine;
         private const float RESUME_DELAY = 0.5f; // Wait 0.5s before reopening to avoid rapid pause/resume cycles
 
+        // A pause this short keeps the camera session open. Android pauses the activity for a
+        // few milliseconds to hand it each USB_DEVICE_ATTACHED intent (the manifest's rig device
+        // filter), so a gripper encoder or wrist camera re-enumerating mid-take used to close
+        // both head cameras and reopen them after RESUME_DELAY: both eyes dark for 0.5-0.9 s
+        // (65 of 3,008 floor takes, 21-22 Dec 2026, 3x as often while the headset charged).
+        // A longer pause (headset off, app switch) still closes and reopens as before, and a
+        // session the OS disconnected during a short pause (IsSessionOpen false) is reopened.
+        private const double SHORT_PAUSE_SECONDS = 2.0;
+        private readonly System.Diagnostics.Stopwatch pauseClock = new();
+        private bool pausedWithSessionOpen;
+
         public void ReopenSession()
         {
 #if UNITY_ANDROID
@@ -81,7 +92,6 @@ namespace RealityLog.Camera
         {
             if (pauseStatus)
             {
-                // App is going to background/sleep - close camera to release resources.
                 // Cancel any pending resume operations.
                 if (resumeCoroutine != null)
                 {
@@ -89,16 +99,27 @@ namespace RealityLog.Camera
                     resumeCoroutine = null;
                 }
 
-                // Release both Camera2 sessions symmetrically. The surface providers
-                // remain alive, so an active encoder is neither finalized nor pointed at
-                // a new output file; resume re-registers the same persistent surfaces.
-                Debug.Log($"[{Constants.LOG_TAG}] App pausing - closing camera session");
-                DestroyInstance();
+                // Keep the session for now: Unity runs nothing while paused, so the decision
+                // is made on resume, from how long the pause lasted.
+                pausedWithSessionOpen = SessionManagerJavaInstance != null;
+                pauseClock.Restart();
+                Debug.Log($"[{Constants.LOG_TAG}] App pausing - camera session kept until resume");
             }
             else
             {
-                // App is resuming - delay camera reopening to avoid rapid pause/resume cycles
-                // This is common during VR app startup
+                var away = pauseClock.IsRunning ? pauseClock.Elapsed.TotalSeconds : double.MaxValue;
+                pauseClock.Reset();
+                if (pausedWithSessionOpen && away <= SHORT_PAUSE_SECONDS && IsSessionOpen)
+                {
+                    Debug.Log($"[{Constants.LOG_TAG}] App resumed after {away * 1000:F0} ms - camera session kept open");
+                    return;
+                }
+
+                // Release both Camera2 sessions symmetrically. The surface providers remain
+                // alive, so an active encoder is neither finalized nor pointed at a new output
+                // file; the reopen re-registers the same persistent surfaces.
+                Debug.Log($"[{Constants.LOG_TAG}] App resumed after {(away == double.MaxValue ? "an unknown time" : $"{away:F1} s")} - closing camera session to reopen it");
+                DestroyInstance();
                 if (resumeCoroutine != null)
                 {
                     StopCoroutine(resumeCoroutine);
@@ -106,7 +127,7 @@ namespace RealityLog.Camera
                 resumeCoroutine = StartCoroutine(DelayedResume());
             }
         }
-        
+
         private System.Collections.IEnumerator DelayedResume()
         {
             Debug.Log($"[{Constants.LOG_TAG}] App resuming - waiting {RESUME_DELAY}s before reopening camera...");
