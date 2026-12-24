@@ -1021,14 +1021,8 @@ namespace RealityLog.Rig
                 foreach (var (role, name, side, part) in Roles)
                 {
                     var entry = roles!.OfType<JObject>().FirstOrDefault(r => Str(r["role"]) == role);
-                    var row = DeviceRow(entry, role, name, side, part, recording, FailureFor(failures, side, part), liveness, now);
-                    if (row.State == PodDeviceState.Failed && row.Tone == PodTone.Error &&
-                        refusal?.Notice is { } notice && refusal.Message.Contains(row.Failure) &&
-                        AppliesToDevice(notice, side, part))
-                    {
-                        row = new PodDeviceRow(name, row.Value, row.Pill, row.Tone, row.Hint,
-                            role, side, row.Port, row.State, row.Failure, notice);
-                    }
+                    var row = DeviceRow(entry, role, name, side, part, recording,
+                        FailureFor(failures, side, part), liveness, now, refusal);
                     // A side recording without its encoder (libsx_rig's jaw.{side}): amber, never a
                     // blocker; its grip is worked out later from the wrist camera (sx#4998).
                     if (part == "encoder" && JawFromTags(status, side) is { } withoutSensor)
@@ -1058,7 +1052,7 @@ namespace RealityLog.Rig
         }
 
         public static PodDeviceRow DeviceRow(JObject? entry, string role, string name, string side, string part, bool recording, string failure,
-            StreamLiveness liveness, DateTime now)
+            StreamLiveness liveness, DateTime now, StartRefusal? refusal = null)
         {
             var attached = Bool(entry, "attached") == true;
             var port = Str(entry?["port"]);
@@ -1088,7 +1082,11 @@ namespace RealityLog.Rig
             }
             if (failure.Length > 0)
             {
-                return Row(where, "Failed", PodTone.Error, Fix(failure, "device_silent"), PodDeviceState.Failed, failure);
+                var notice = refusal?.Notice is { } cause && refusal.Message.Contains(failure) &&
+                    AppliesToDevice(cause, side, part) ? cause : null;
+                return new PodDeviceRow(name, where, "Failed", PodTone.Error,
+                    notice == null ? Fix(failure, "device_silent") : "",
+                    role, side, port, PodDeviceState.Failed, failure, notice);
             }
             return check switch
             {
