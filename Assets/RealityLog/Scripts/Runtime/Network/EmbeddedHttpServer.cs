@@ -32,9 +32,13 @@ namespace RealityLog.Network
         // For wildcard routes like /api/recordings/:filename
         private readonly List<(string prefix, string method, Func<HttpRequest, HttpResponse> handler)> wildcardRoutes = new();
 
-        public EmbeddedHttpServer(int port = 8080)
+        /// <summary>Listens on 127.0.0.1 only (reached through <c>adb forward</c>), never the network.</summary>
+        public bool LoopbackOnly { get; }
+
+        public EmbeddedHttpServer(int port = 8080, bool loopbackOnly = false)
         {
             Port = port;
+            LoopbackOnly = loopbackOnly;
         }
 
         // ── Route registration ──
@@ -113,9 +117,9 @@ namespace RealityLog.Network
         {
             try
             {
-                listener = new TcpListener(IPAddress.Any, Port);
+                listener = new TcpListener(LoopbackOnly ? IPAddress.Loopback : IPAddress.Any, Port);
                 listener.Start();
-                Debug.Log($"[{Constants.LOG_TAG}] EmbeddedHttpServer: Listening on 0.0.0.0:{Port}");
+                Debug.Log($"[{Constants.LOG_TAG}] EmbeddedHttpServer: Listening on {(LoopbackOnly ? "127.0.0.1" : "0.0.0.0")}:{Port}");
 
                 // Log all network interfaces so we know what IPs the Quest has
                 try

@@ -21,8 +21,20 @@ namespace RealityLog.Rig
         /// <summary>The key list's schema, as quest-rig publishes it.</summary>
         public const string KeysSchema = "sx.rig_config_keys/v1";
 
+        /// <summary>
+        /// <c>"dev_offline": true</c>, written over adb by an engineer on a development headset
+        /// only: the app opens no rig, no Factory, no phone link and no pod setup, serves its API
+        /// on loopback only, and records the head streams to app storage, which nothing uploads
+        /// (pull and delete them over adb). Absent or false, nothing changes.
+        /// </summary>
+        public const string DevOfflineKey = "dev_offline";
+
         /// <summary>pod_config.json keys the app itself reads; never sent to the rig.</summary>
-        public static readonly string[] AppKeys = Array.Empty<string>();
+        public static readonly string[] AppKeys = { DevOfflineKey };
+
+        /// <summary>Whether pod_config.json turns on <see cref="DevOfflineKey"/>; only a JSON true does.</summary>
+        public static bool DevOffline(JObject podConfig) =>
+            podConfig[DevOfflineKey] is JValue { Type: JTokenType.Boolean } flag && (bool)flag;
 
         /// <summary>
         /// pod_config.json keys the app no longer reads, tolerated so a headset provisioned

@@ -87,6 +87,7 @@ namespace RealityLog.Rig
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {
+            if (RigCoordinator.DevOffline) return;
             var go = new GameObject(nameof(BreakAlarm));
             go.AddComponent<BreakAlarm>();
             DontDestroyOnLoad(go);

@@ -99,7 +99,7 @@ namespace RealityLog.Network
 
             cachedDataPath = Application.persistentDataPath; // Cache on main thread
             appStartUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            server = new EmbeddedHttpServer(port);
+            server = new EmbeddedHttpServer(port, loopbackOnly: RigCoordinator.DevOffline);
             RegisterRoutes();
             server.Start();
 
@@ -536,6 +536,7 @@ namespace RealityLog.Network
                 $"  \"selfRelaunch\": {FrozenHeadRecovery.StatusJson()},\n" +
                 $"  \"controllers\": {HeadTrackingMonitor.ControllersJson("  ")},\n" +
                 $"  \"rig\": {RigCoordinator.StatusJsonOrDefault},\n" +
+                $"  \"devOffline\": {(RigCoordinator.DevOffline ? "true" : "false")},\n" +
                 $"  \"apkVersion\": \"{EscapeJson(cachedAppVersion)}\",\n" +
                 $"  \"uptimeMs\": {uptimeMs}\n" +
                 "}";
@@ -563,9 +564,10 @@ namespace RealityLog.Network
                 return AppPausedResponse();
             }
             // A headset not set up records nothing, rig or no rig: there is no Local only mode,
-            // so no take stays where the Factory cannot see it. No coordinator refuses too.
+            // so no take stays where the Factory cannot see it. No coordinator refuses too, except
+            // a development headset's dev_offline, whose head-only takes stay in app storage.
             var setUp = RigCoordinator.Instance;
-            if (setUp == null || !setUp.Enrolled)
+            if (!RigCoordinator.DevOffline && (setUp == null || !setUp.Enrolled))
             {
                 return NotEnrolledResponse();
             }

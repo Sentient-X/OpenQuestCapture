@@ -46,6 +46,17 @@ static class RigOpenConfigHarness
             && RigOpenConfig.UnknownPodConfigKeys(JObject.Parse("{\"local_only\":false}"), rigKeys).Length == 0,
             "local_only is retired: never read, and a stale one still opens");
         Expect(local["local_only"] == null, "local_only never reaches sx_rig_open");
+        // dev_offline is the app's own: a JSON true turns it on, anything else leaves the app as
+        // it is, and it is never refused as unknown or sent to sx_rig_open.
+        Expect(RigOpenConfig.DevOffline(JObject.Parse("{\"dev_offline\":true}"))
+            && !RigOpenConfig.DevOffline(JObject.Parse("{\"dev_offline\":false}"))
+            && !RigOpenConfig.DevOffline(JObject.Parse("{\"dev_offline\":\"true\"}"))
+            && !RigOpenConfig.DevOffline(JObject.Parse("{\"headset_serial\":\"x\"}")),
+            "only dev_offline: true turns development offline on");
+        var dev = JObject.Parse("{\"dev_offline\":true,\"headset_serial\":\"3487C10H9W0C59\"}");
+        Expect(RigOpenConfig.UnknownPodConfigKeys(dev, rigKeys).Length == 0, "dev_offline is a known pod_config.json key");
+        Expect(RigOpenConfig.Build(dev, rigKeys, "/s", "/c", "/p/pod_config.json", "/m", null, null)["dev_offline"] == null,
+            "dev_offline never reaches sx_rig_open");
         Expect((string?)local["headset_serial"] == "3487C10H9W0C59" && (int)local["max_episode_seconds"]! == 300 && local["pod_name"] == null,
             "rig settings are kept, a null one is not passed");
         Expect((string?)local["rig"]!["rig_id"] == "yubi-06" && (string?)local["embodiment_assets_dir"] == "/m"

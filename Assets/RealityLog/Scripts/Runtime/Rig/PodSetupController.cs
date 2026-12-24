@@ -66,7 +66,7 @@ namespace RealityLog.Rig
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {
-            if (Instance is not null) return;
+            if (Instance is not null || RigCoordinator.DevOffline) return;
             var go = new GameObject(nameof(PodSetupController));
             Instance = go.AddComponent<PodSetupController>();
             DontDestroyOnLoad(go);
