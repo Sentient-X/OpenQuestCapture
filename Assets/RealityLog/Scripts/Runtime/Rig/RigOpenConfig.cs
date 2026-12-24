@@ -23,9 +23,11 @@ namespace RealityLog.Rig
 
         /// <summary>
         /// <c>"dev_offline": true</c>, written over adb by an engineer on a development headset
-        /// only: the app opens no rig, no Factory, no phone link and no pod setup, serves its API
-        /// on loopback only, and records the head streams to app storage, which nothing uploads
-        /// (pull and delete them over adb). Absent or false, nothing changes.
+        /// only: libsx_rig opens with it (no Factory site, uplink, custody or hand-off; a start
+        /// needs no task, table or check-in), the app starts no phone link, pod setup or break
+        /// alarm and serves its API on loopback only. Takes record and seal exactly as on the
+        /// floor, wrist cameras and encoders included, and stay on the headset (pull and delete
+        /// them over adb). Absent or false, nothing changes and nothing is sent.
         /// </summary>
         public const string DevOfflineKey = "dev_offline";
 
@@ -215,6 +217,12 @@ namespace RealityLog.Rig
             if (questAppBuild != null && rigKeys.Contains("quest_app_build"))
             {
                 config["quest_app_build"] = questAppBuild.DeepClone();
+            }
+            // Only when on: a libsx_rig too old to know it refuses below, on a development
+            // headset alone, rather than record where the engineer thinks nothing leaves.
+            if (DevOffline(podConfig))
+            {
+                config[DevOfflineKey] = true;
             }
             var unknown = config.Properties().Select(p => p.Name).Where(k => !rigKeys.Contains(k)).ToArray();
             if (unknown.Length > 0)
