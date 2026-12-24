@@ -21,8 +21,22 @@ namespace RealityLog.Rig
         /// <summary>The key list's schema, as quest-rig publishes it.</summary>
         public const string KeysSchema = "sx.rig_config_keys/v1";
 
+        /// <summary>
+        /// <c>"dev_offline": true</c>, written over adb by an engineer on a development headset
+        /// only: libsx_rig opens with it (no Factory site, uplink, custody or hand-off; a start
+        /// needs no task, table or check-in), the app starts no phone link, pod setup or break
+        /// alarm and serves its API on loopback only. Takes record and seal exactly as on the
+        /// floor, wrist cameras and encoders included, and stay on the headset (pull and delete
+        /// them over adb). Absent or false, nothing changes and nothing is sent.
+        /// </summary>
+        public const string DevOfflineKey = "dev_offline";
+
         /// <summary>pod_config.json keys the app itself reads; never sent to the rig.</summary>
-        public static readonly string[] AppKeys = Array.Empty<string>();
+        public static readonly string[] AppKeys = { DevOfflineKey };
+
+        /// <summary>Whether pod_config.json turns on <see cref="DevOfflineKey"/>; only a JSON true does.</summary>
+        public static bool DevOffline(JObject podConfig) =>
+            podConfig[DevOfflineKey] is JValue { Type: JTokenType.Boolean } flag && (bool)flag;
 
         /// <summary>
         /// pod_config.json keys the app no longer reads, tolerated so a headset provisioned
@@ -203,6 +217,12 @@ namespace RealityLog.Rig
             if (questAppBuild != null && rigKeys.Contains("quest_app_build"))
             {
                 config["quest_app_build"] = questAppBuild.DeepClone();
+            }
+            // Only when on: a libsx_rig too old to know it refuses below, on a development
+            // headset alone, rather than record where the engineer thinks nothing leaves.
+            if (DevOffline(podConfig))
+            {
+                config[DevOfflineKey] = true;
             }
             var unknown = config.Properties().Select(p => p.Name).Where(k => !rigKeys.Contains(k)).ToArray();
             if (unknown.Length > 0)

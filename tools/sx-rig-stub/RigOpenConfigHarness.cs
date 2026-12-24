@@ -5,6 +5,7 @@
 // local_only an earlier build provisioned is tolerated and never sent.
 // Run by test_binding.sh with the keys file's path; not part of the Unity project.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
@@ -46,6 +47,27 @@ static class RigOpenConfigHarness
             && RigOpenConfig.UnknownPodConfigKeys(JObject.Parse("{\"local_only\":false}"), rigKeys).Length == 0,
             "local_only is retired: never read, and a stale one still opens");
         Expect(local["local_only"] == null, "local_only never reaches sx_rig_open");
+        // dev_offline: a JSON true turns it on, anything else leaves the app as it is; it is never
+        // refused as unknown, and reaches sx_rig_open only when on, from a rig that knows it.
+        Expect(RigOpenConfig.DevOffline(JObject.Parse("{\"dev_offline\":true}"))
+            && !RigOpenConfig.DevOffline(JObject.Parse("{\"dev_offline\":false}"))
+            && !RigOpenConfig.DevOffline(JObject.Parse("{\"dev_offline\":\"true\"}"))
+            && !RigOpenConfig.DevOffline(JObject.Parse("{\"headset_serial\":\"x\"}")),
+            "only dev_offline: true turns development offline on");
+        var dev = JObject.Parse("{\"dev_offline\":true,\"headset_serial\":\"3487C10H9W0C59\"}");
+        Expect(RigOpenConfig.UnknownPodConfigKeys(dev, rigKeys).Length == 0, "dev_offline is a known pod_config.json key");
+        var offlineRig = new HashSet<string>(rigKeys) { "dev_offline" };
+        Expect((bool?)RigOpenConfig.Build(dev, offlineRig, "/s", "/c", "/p/pod_config.json", "/m", null, null)["dev_offline"] == true,
+            "dev_offline: true reaches a rig that knows it");
+        Expect(RigOpenConfig.Build(JObject.Parse("{\"dev_offline\":false}"), offlineRig, "/s", "/c", "/p/pod_config.json", "/m", null, null)["dev_offline"] == null,
+            "dev_offline: false is never sent");
+        if (!rigKeys.Contains("dev_offline"))
+        {
+            var refusedOffline = false;
+            try { RigOpenConfig.Build(dev, rigKeys, "/s", "/c", "/p/pod_config.json", "/m", null, null); }
+            catch (InvalidOperationException) { refusedOffline = true; }
+            Expect(refusedOffline, "a rig too old for dev_offline refuses the open, never records online");
+        }
         Expect((string?)local["headset_serial"] == "3487C10H9W0C59" && (int)local["max_episode_seconds"]! == 300 && local["pod_name"] == null,
             "rig settings are kept, a null one is not passed");
         Expect((string?)local["rig"]!["rig_id"] == "yubi-06" && (string?)local["embodiment_assets_dir"] == "/m"

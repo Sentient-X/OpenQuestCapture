@@ -256,6 +256,34 @@ namespace RealityLog.Rig
         /// <summary>Shared read-only status tree. Parsing never runs on Unity's capture thread.</summary>
         public static JObject? ParsedStatusOrDefault => Instance?.parsedStatus.Current;
 
+        /// <summary>
+        /// pod_config.json's <c>dev_offline</c> (<see cref="RigOpenConfig.DevOfflineKey"/>), read
+        /// once at launch, before any bootstrap: no phone link, pod setup or break alarm starts,
+        /// the HTTP API listens on loopback only and a start needs no enrollment. The rig itself
+        /// opens with it (<see cref="RigOpenConfig.Build"/>), so it contacts no Factory. Any thread.
+        /// </summary>
+        public static bool DevOffline { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void ReadDevOffline()
+        {
+            var path = Path.Combine(Application.persistentDataPath, PodConfigFileName);
+            try
+            {
+                DevOffline = File.Exists(path) && JToken.Parse(File.ReadAllText(path)) is JObject podConfig
+                    && RigOpenConfig.DevOffline(podConfig);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Unreadable: the coordinator opens and reports pod_config.json as it always has.
+                DevOffline = false;
+            }
+            if (DevOffline)
+            {
+                Debug.LogWarning($"[{Constants.LOG_TAG}] {PodConfigFileName} dev_offline: no Factory, phone or pod setup; API on loopback; recordings stay on this headset");
+            }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {

@@ -99,7 +99,7 @@ namespace RealityLog.Network
 
             cachedDataPath = Application.persistentDataPath; // Cache on main thread
             appStartUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            server = new EmbeddedHttpServer(port);
+            server = new EmbeddedHttpServer(port, loopbackOnly: RigCoordinator.DevOffline);
             RegisterRoutes();
             server.Start();
 
@@ -398,7 +398,9 @@ namespace RealityLog.Network
             var rigExpected = RigCoordinator.Instance is { } r && r.IsExpected;
             // A start that would certainly be refused is not offered: the card and the phone
             // disable it, and the menu button buzzes with the same reason.
-            if (starting && rigExpected && PodScreenBoard.StartBlocker(RigCoordinator.StatusJsonOrDefault) is { } blocked)
+            // dev_offline has no Factory for the card to wait on: the rig's own check judges.
+            if (starting && rigExpected && !RigCoordinator.DevOffline
+                && PodScreenBoard.StartBlocker(RigCoordinator.StatusJsonOrDefault) is { } blocked)
             {
                 Volatile.Write(ref menuBusy, 0);
                 Debug.Log($"[{Constants.LOG_TAG}] menu-button start not offered: {blocked.Headline} ({blocked.Action})");
@@ -462,7 +464,8 @@ namespace RealityLog.Network
             server.Guard = request =>
             {
                 var rig = RigCoordinator.Instance;
-                if (rig is null) return null;
+                // dev_offline listens on loopback only: whoever reaches it holds adb.
+                if (rig is null || RigCoordinator.DevOffline) return null;
                 request.Headers.TryGetValue("Authorization", out var authorization);
                 return RigApiGuard.Authorized(authorization, rig.ApiToken, rig.Enrolled, request.Method, request.Path)
                     ? null
@@ -536,6 +539,7 @@ namespace RealityLog.Network
                 $"  \"selfRelaunch\": {FrozenHeadRecovery.StatusJson()},\n" +
                 $"  \"controllers\": {HeadTrackingMonitor.ControllersJson("  ")},\n" +
                 $"  \"rig\": {RigCoordinator.StatusJsonOrDefault},\n" +
+                $"  \"devOffline\": {(RigCoordinator.DevOffline ? "true" : "false")},\n" +
                 $"  \"apkVersion\": \"{EscapeJson(cachedAppVersion)}\",\n" +
                 $"  \"uptimeMs\": {uptimeMs}\n" +
                 "}";
@@ -563,9 +567,11 @@ namespace RealityLog.Network
                 return AppPausedResponse();
             }
             // A headset not set up records nothing, rig or no rig: there is no Local only mode,
-            // so no take stays where the Factory cannot see it. No coordinator refuses too.
+            // so no take stays where the Factory cannot see it. No coordinator refuses too, except
+            // a development headset's dev_offline, whose rig opens off the Factory and whose
+            // takes (wrist rig included) stay on the headset.
             var setUp = RigCoordinator.Instance;
-            if (setUp == null || !setUp.Enrolled)
+            if (!RigCoordinator.DevOffline && (setUp == null || !setUp.Enrolled))
             {
                 return NotEnrolledResponse();
             }
