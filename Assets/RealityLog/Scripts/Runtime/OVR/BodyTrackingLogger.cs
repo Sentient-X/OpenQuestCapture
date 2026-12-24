@@ -15,15 +15,16 @@ namespace RealityLog.OVR
     /// Uses OVRPlugin.GetBodyState4 with FullBody joint set (84 joints).
     /// Each row contains a timestamp and all joint positions/orientations.
     ///
-    /// <para><b>Timing (measured on Quest 3S):</b> <c>GetBodyState4(Step.Render)</c> returns
-    /// <c>Time</c> = the predicted display time of the frame, so body timestamps land on
-    /// display frames. Rows are polled in <c>FixedUpdate</c> (50 Hz, like the pose loggers)
-    /// and a sample whose <c>Time</c> did not advance is skipped. At the 90 Hz display the
-    /// pods use, the body runtime itself produces a new sample on about 2 of every 3
-    /// frames (~60 Hz), and this gives ~49 Hz rows with gaps of 1–3 frames (max ~34 ms),
-    /// 1–2% stale polls. Even spacing is not available from the source: the only evenly
-    /// spaced decimation of a 2-in-3 cadence is every 3rd frame (30 Hz, the QA floor), so
-    /// none is applied. At a healthy battery, 72 and 90 Hz both measured ~49-50 Hz with
+    /// <para><b>Timing (measured on Quest 3S, OQC#137 T2):</b> <c>GetBodyState4(Step.Render)</c>
+    /// returns <c>Time</c> = the runtime's own sample time, a past time (7-16 ms before the read),
+    /// on the display's frame lattice (about 2 ms off the nearest predicted display time) and on
+    /// CLOCK_MONOTONIC; not the predicted display time. The runtime makes a new sample on about
+    /// 94% of frames (68 Hz at 72 Hz, 84 Hz at 90 Hz). Rows are polled in <c>FixedUpdate</c>
+    /// (50 Hz, so 47-49 Hz rows; the pose loggers no longer poll there)
+    /// and a sample whose <c>Time</c> did not advance is skipped. The 1/2/3-frame row spacing
+    /// comes from this 50 Hz poll seeing every 1-3 frames, not from the tracker (#137 T2: a
+    /// 1 ms poll off the main thread saw spacing 1 frame on 94% of rows), and a main-thread stall
+    /// is a body gap of its length. At a healthy battery, 72 and 90 Hz both measured ~49-50 Hz with
     /// 0-1.6% stale polls; sessions at very low battery (~6-13%) showed ~10% stale polls.
     /// Gaps of 580 ms or more indicate tracking loss (e.g. body out of view).</para>
     ///
