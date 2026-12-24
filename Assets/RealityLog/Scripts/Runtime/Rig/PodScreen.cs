@@ -536,8 +536,17 @@ namespace RealityLog.Rig
 
         /// <summary>A controller below this charge warns before a start.</summary>
         public const int ControllerLowPercent = 15;
-        /// <summary>The display rate the head cameras pair at (CaptureDisplayRate).</summary>
-        public const double CaptureHz = 72;
+        /// <summary>
+        /// The display rate the capture holds (CaptureDisplayRate) and warns against. 80 Hz, not 72: at
+        /// 72 Hz the passthrough layer asks the OS for display sync (TrackingFidelityService
+        /// <c>FEATURE_PT_DISPLAY_SYNC = HIGH</c>), and whenever the flicker sensor's reading wavers the OS
+        /// moves the colour cameras between their 50 Hz mux and the display-synced one; every bench 1 s
+        /// one-eye stall (14 of 14) began 17-42 ms after such a move. At 80, 90 and 120 Hz display sync is
+        /// OFF and the mux never moves (2026-12-23, bench 3S 3497C10HBD047C: 11 flicker flips at 90 Hz,
+        /// all <c>default(1)->default(1)</c>, 0 gaps). 80 is the cheapest rate with it off: a ninth more
+        /// rendering than 72. headset-lan's RATE_LOCK_HZ must equal it.
+        /// </summary>
+        public const double CaptureHz = 80;
 
         /// <summary>
         /// The warn-level checks before Start, each a notice: the controllers (the app's
