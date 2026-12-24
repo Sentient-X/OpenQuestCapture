@@ -81,9 +81,11 @@ namespace RealityLog
     /// </summary>
     public sealed class FrameWatchdog
     {
-        public const double SlowFrameMs = 100;
-        /// <summary>The slowest frames kept for the manifest.</summary>
-        public const int Kept = 8;
+        // 50, not 100: the field's joint pose stops are mostly 60-100 ms (OQC#142), and a slow frame
+        // under the bound never reaches the manifest to be matched against them.
+        public const double SlowFrameMs = 50;
+        /// <summary>The slowest frames kept for the manifest: enough to match each against a pose stop.</summary>
+        public const int Kept = 32;
         /// <summary>Slow frames logged one by one per take; the rest are only counted.</summary>
         public const int Logged = 40;
 
