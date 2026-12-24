@@ -208,7 +208,26 @@ static class PodScreenHarness
         Expect(silent.Blocker.Headline == "Another app holds the left gripper sensor" && silent.Blocker.Action.Contains("choose OpenQuestCapture"), "silent encoder blocks with its fix: " + silent.Blocker.Headline);
         var oom = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "}",
             new StartRefusal("rig_start_failed", "the rig did not arm: right camera: streaming: Out of memory (os error 12)", T0));
-        Expect(oom.Devices[1].Pill == "Failed" && oom.Devices[1].Hint == "Record again. If it happens twice in a row, restart the app and call a technician." && !oom.Devices[1].Value.Contains("os error"), "OOM camera: record again (camera_memory), no os error shown");
+        var memory = OperatorNotices.Render(OperatorNotice.Of("camera_memory", ("side", "right")));
+        var bandwidth = OperatorNotices.Render(OperatorNotice.Of("usb_bandwidth"));
+        Expect(oom.Devices[1].Pill == "Failed" && oom.Devices[1].Hint == memory.Action && !oom.Devices[1].Value.Contains("os error"), "camera memory action without raw errors");
+        var typed = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "}",
+            new StartRefusal("rig_start_failed", "right camera: streaming: Out of memory (os error 12)", T0, OperatorNotice.Of("usb_bandwidth")));
+        Expect(typed.Blocker.Headline == bandwidth.Headline && typed.Devices[1].Hint == bandwidth.Action, "typed refusal wins over conflicting words");
+        foreach (var side in new[] { "left", "right" })
+        {
+            string CameraCode(string detail) => PodScreenBoard.FailureNotice(side + " camera: " + detail, side, "wrist_camera")?.Code ?? "";
+            Expect(CameraCode("streaming: No space left on device (os error 28)") == "usb_bandwidth", "legacy camera ENOSPC");
+            Expect(CameraCode("streaming: USB bandwidth refused at initial submission") == "usb_bandwidth", "driver admission refusal");
+            Expect(CameraCode("writing: No space left on device (os error 28)") == "", "file ENOSPC is not USB");
+            Expect(CameraCode("streaming: Remote I/O error (os error 121)") == "", "121 is not ENOMEM");
+            Expect(CameraCode("streaming: device disconnected; release failed: Out of memory (os error 12)") == "device_disconnected", "primary disconnect");
+            Expect(CameraCode("streaming: Input/output error (os error 5); its stop.json could not be written (No space left on device (os error 28))") == "", "ignore receipt ENOSPC");
+            Expect(CameraCode("streaming: timeout; release failed: No space left on device (os error 28)") == "", "ignore cleanup ENOSPC");
+            Expect(PodScreenBoard.FailureNotice(side + " camera files: No space left on device (os error 28)", side, "wrist_camera")?.Code == "storage_failure", "camera files belong to storage");
+            Expect(PodScreenBoard.FailureNotice("streaming: (os error 28)", side, "gripper_sensor") == null, "encoder ENOSPC is not camera admission");
+            Expect(PodScreenBoard.FailureNotice("Out of memory (os error 12)", side, "gripper_sensor")?.Code == "device_memory", "encoder memory");
+        }
         Expect(oom.Devices[0].Pill == "Ready", "the other camera stays ready");
         Expect(PodScreenBoard.FailureFor(new[] { "x; right_camera: streaming: Out of memory (os error 12); y" }, "right", "camera") == "right_camera: streaming: Out of memory (os error 12)", "a receipt's clause by stream key");
 
@@ -294,8 +313,8 @@ static class PodScreenHarness
             "last episode failed without a notice (an older library): the unknown code, never its words: " + afterOom.Blocker.Headline);
         var withNotice = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "},\"attempts\":["
             + "{\"id\":\"20261020_120000\",\"stage\":\"failed\",\"outcome\":\"failed\",\"detail\":\"right_camera: streaming: Out of memory (os error 12)\",\"notice\":{\"code\":\"usb_bandwidth\",\"args\":{}}}]");
-        Expect(withNotice.Blocker.Headline == "Too many cameras on one hub" && withNotice.Blocker.Who == "Technician", "last episode failed -> its notice: " + withNotice.Blocker.Headline);
-        Expect(withNotice.Episodes[0].Fix == "Put both wrist cameras on one powered hub, then press Check.", "the episode row carries the fix");
+        Expect(withNotice.Blocker.Headline == bandwidth.Headline && withNotice.Blocker.Who == "Technician", "last episode failed -> its notice: " + withNotice.Blocker.Headline);
+        Expect(withNotice.Episodes[0].Fix == bandwidth.Action && withNotice.Devices[1].Hint == bandwidth.Action, "the episode row carries the fix");
 
         // A dead gripper sensor never blocks a start (sx#4998): libsx_rig records that side on
         // (jaw.right.source == wrist_tags) and its grip is solved from the wrist tags after the

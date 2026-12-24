@@ -186,18 +186,34 @@
       "support_code": 3114,
       "who": "technician",
       "cause": "device",
-      "headline": "Too many cameras on one hub",
-      "still_fine": "The devices themselves are fine.",
-      "action": "Put both wrist cameras on one powered hub, then press Check.",
+      "headline": "The USB connection ran out of bandwidth",
+      "still_fine": "The camera needs more bandwidth to start.",
+      "action": "Disconnect any extra USB devices, then press Check. If it fails again, call a technician.",
       "button": "check"
     },
     "camera_memory": {
       "support_code": 3116,
       "who": "collector",
       "cause": "device",
-      "headline": "Last recording stopped: the headset ran out of memory for the {side} wrist camera",
+      "headline": "The headset ran out of memory for the {side} wrist camera",
       "still_fine": "Your earlier recordings are safe.",
-      "action": "Record again. If it happens twice in a row, restart the app and call a technician."
+      "action": "Restart the app, then press Check. If it happens again, call a technician."
+    },
+    "device_memory": {
+      "support_code": 3117,
+      "who": "collector",
+      "cause": "device",
+      "headline": "The headset ran out of memory",
+      "still_fine": "Your earlier recordings are safe.",
+      "action": "Restart the app, then press Check. If it happens again, call a technician."
+    },
+    "storage_failure": {
+      "support_code": 3118,
+      "who": "collector",
+      "cause": "device",
+      "headline": "The headset had a storage problem",
+      "still_fine": "The latest recording may be incomplete.",
+      "action": "Keep the headset on Wi-Fi so uploads can finish. Ask a technician to check storage before recording again."
     },
     "recording_interrupted": {
       "support_code": 3115,
@@ -465,12 +481,12 @@
       "support_code": 3150,
       "who": "collector",
       "cause": "connection",
-      "headline": "The Factory did not answer, and this shift's table is not confirmed yet. Nothing was recorded.",
-      "still_fine": "Your earlier recordings are safe. Once one start is confirmed, the rest of the shift starts without the Factory.",
+      "headline": "The Factory did not answer the start. Nothing was recorded.",
+      "still_fine": "Your earlier recordings are safe.",
       "action": "Press Start again in a minute. If it fails three times, call a technician.",
       "hi": {
-        "headline": "फ़ैक्टरी ने जवाब नहीं दिया, और इस शिफ़्ट की टेबल अभी पक्की नहीं हुई। कुछ रिकॉर्ड नहीं हुआ।",
-        "still_fine": "आपकी पिछली रिकॉर्डिंग सुरक्षित हैं। एक बार स्टार्ट पक्का हो जाए, तो बाकी शिफ़्ट फ़ैक्टरी के बिना शुरू होगी।",
+        "headline": "फ़ैक्टरी ने स्टार्ट का जवाब नहीं दिया। कुछ रिकॉर्ड नहीं हुआ।",
+        "still_fine": "आपकी पिछली रिकॉर्डिंग सुरक्षित हैं।",
         "action": "एक मिनट बाद फिर से Start दबाएँ। तीन बार न चले तो टेक्नीशियन को बुलाएँ।"
       }
     },
