@@ -40,8 +40,10 @@ def r(x, n=1):
     return None if x is None or not np.isfinite(x) else round(float(x), n)
 
 
-def cadence(t_s: np.ndarray) -> dict:
-    """Pose cadence as #142 measured it, from sample times in seconds."""
+def cadence(t_s: np.ndarray, grid_ms: float = 20.0) -> dict:
+    """Pose cadence as #142 measured it, from sample times in seconds. ``grid_ms`` is the take's
+    sampling grid (the manifest's, 20 ms unless a bench asked for another): rows under 5 ms apart
+    count as catch-up only on the 20 ms grid."""
     out: dict = {"rows": int(len(t_s))}
     if len(t_s) < 10:
         return out
@@ -51,15 +53,50 @@ def cadence(t_s: np.ndarray) -> dict:
     out.update(
         hz=r(len(t_s) / dur, 2),
         seconds=r(dur, 1),
+        grid_ms=grid_ms,
         hist_0_5_10_17_24_31_40_60=np.histogram(dt, bins=BINS)[0].tolist(),
         stops_over_60ms=int((dt > 60).sum()),
         stops_over_250ms=int((dt > 250).sum()),
         longest_interval_ms=r(dt.max(), 1),
         time_stopped_s=r(stops.sum() / 1e3, 2),
-        rows_under_5ms=int((dt < 5).sum()),
-        on_20ms_grid=r(np.mean(np.abs(dt - 20.0) < 0.1), 4),
+        rows_under_5ms=int((dt < 5).sum()) if grid_ms >= 10 else None,
+        on_20ms_grid=r(np.mean(np.abs(dt - grid_ms) < 0.1), 4),
         interval_p50_p99_ms=[r(np.percentile(dt, 50), 2), r(np.percentile(dt, 99), 2)],
     )
+    return out
+
+
+def held_and_untracked(df: pd.DataFrame) -> dict:
+    """#142 J-P and the Rig 10 field episode: a still controller's pose held exactly while still
+    flagged tracked, position-untracked spans, and the jump at each tracked/untracked edge."""
+    t = df["ovr_timestamp"].to_numpy()
+    p = df[["pos_x", "pos_y", "pos_z"]].to_numpy()
+    step_mm = np.linalg.norm(np.diff(p, axis=0), axis=1) * 1e3
+    out: dict = {"repeated_rows": r(np.mean(step_mm == 0), 4),
+                 "distinct_poses_per_s": r((step_mm > 0).sum() / (t[-1] - t[0]), 1)}
+    tracked = df["position_tracked"].to_numpy() == 1 if "position_tracked" in df else np.ones(len(t), bool)
+
+    def spans(mask: np.ndarray) -> list[tuple[int, int]]:
+        edges = np.diff(np.concatenate([[0], mask.astype(int), [0]]))
+        return list(zip(np.where(edges == 1)[0], np.where(edges == -1)[0]))
+
+    same = np.concatenate([[False], step_mm == 0]) & tracked
+    held = [(a, b) for a, b in spans(same) if t[b - 1] - t[max(a - 1, 0)] >= 1.0]
+    out["held_while_tracked_ge1s"] = {"spans": len(held), "total_s": r(sum(t[b - 1] - t[max(a - 1, 0)] for a, b in held), 1)}
+    lost = spans(~tracked)
+    edge_jumps = []
+    for a, b in lost:
+        if a > 0:
+            edge_jumps.append(step_mm[a - 1])
+        if b < len(step_mm) + 1 and b - 1 < len(step_mm):
+            edge_jumps.append(step_mm[b - 1])
+    durations = [t[min(b, len(t) - 1)] - t[a] for a, b in lost]
+    out["position_untracked"] = {
+        "spans": len(lost), "total_s": r(sum(durations), 2), "longest_s": r(max(durations), 2) if durations else 0,
+        "share_of_rows": r(np.mean(~tracked), 4),
+        "edge_jump_mm_p50_max": [r(np.median(edge_jumps), 1), r(max(edge_jumps), 1)] if edge_jumps else None,
+    }
+    out["steps_over_100mm_while_tracked"] = int(((step_mm > 100) & tracked[1:] & tracked[:-1]).sum())
     return out
 
 
@@ -91,8 +128,10 @@ def clock_fit(df: pd.DataFrame) -> dict:
             "passes": bool(p95 <= 2e6 and err.max() <= 50e6)}
 
 
-def head_cameras(session: Path) -> dict:
-    out = {}
+def head_cameras(session: Path, switches_mono_s: list[float] | None = None) -> dict:
+    """Source-frame gaps and stereo pairing; with display switches (#113), the gaps within 3 s of
+    one and the pairing in the 3 s after each."""
+    out: dict = {}
     eyes = {}
     for eye in ("left", "right"):
         p = session / f"{eye}_camera_timestamps.csv"
@@ -109,6 +148,18 @@ def head_cameras(session: Path) -> dict:
         idx = np.clip(np.searchsorted(right, left), 1, len(right) - 1)
         nearest = np.minimum(np.abs(right[idx] - left), np.abs(right[idx - 1] - left))
         out["stereo_paired_within_1ms"] = r(np.mean(nearest <= 1_000_000), 4)
+        if switches_mono_s:
+            per = []
+            for s in switches_mono_s:
+                near = {}
+                for eye, t in eyes.items():
+                    ts = t / 1e9
+                    dt = np.diff(ts) * 1e3
+                    near[eye] = int(((dt > 45) & (np.abs(ts[1:] - s) < 3)).sum())
+                after = (left / 1e9 >= s) & (left / 1e9 < s + 3)
+                per.append({"at_mono_s": r(s, 3), "gaps_over_45ms_within_3s": near,
+                            "stereo_paired_3s_after": r(np.mean(nearest[after] <= 1_000_000), 4) if after.any() else None})
+            out["display_switches"] = per
     return out
 
 
@@ -161,6 +212,10 @@ def truth_error(poses: dict[str, pd.DataFrame], truth_csv: Path) -> dict:
             "path_error_mm_p50_p95_p99_max": [r(np.percentile(path_err, q), 2) for q in (50, 95, 99)] + [r(path_err.max(), 1)],
             "truth_range_m": r(float(np.ptp(tp, axis=0).max()), 3),
         }
+        if "in_hand" in t and name != "head":
+            out[name]["in_hand_share"] = r(float((t["in_hand"] == 1).mean()), 3)
+    if "active_controller" in tr:
+        out["active_controller_share"] = {str(k): r(v, 3) for k, v in tr["active_controller"].value_counts(normalize=True).items()}
     return out
 
 
@@ -228,7 +283,8 @@ def sealed(episode_dir: Path) -> dict:
     for m in reader.iter_metadata():
         if m.name == "/sxd/quality":
             quality = dict(m.metadata)
-            out["quality"] = {k: (json.loads(v) if v[:1] in "[{" else v) for k, v in quality.items()}
+            doc = json.loads(quality["json"]) if "json" in quality else quality
+            out["quality"] = doc
     return out
 
 
@@ -241,7 +297,9 @@ def main(run: Path) -> None:
             report["device"] = (run / f).read_text().strip().splitlines()
     if (run / "probe.json").is_file():
         report["probe"] = json.loads((run / "probe.json").read_text())
-    report["poses"] = {n: cadence(df["ovr_timestamp"].to_numpy()) for n, df in poses.items()}
+    grids = {n: (manifest(session).get(f) or {}).get("grid_ms") or 20.0 for n, f in POSES.items()}
+    report["poses"] = {n: cadence(df["ovr_timestamp"].to_numpy(), float(grids[n])) for n, df in poses.items()}
+    report["holds_and_tracking"] = {n: held_and_untracked(df) for n, df in poses.items() if len(df) > 10}
     if "head" in poses:
         head_stops = stop_spans(poses["head"]["ovr_timestamp"].to_numpy())
         others = {n: stop_spans(df["ovr_timestamp"].to_numpy()) for n, df in poses.items() if n != "head"}
@@ -258,7 +316,12 @@ def main(run: Path) -> None:
         report["injected_stalls"] = stalls(poses, f)
     for f in side.glob("*_truth.csv") if side.is_dir() else []:
         report["truth"] = truth_error(poses, f)
-    report["head_cameras"] = head_cameras(session)
+    switches = None
+    for f in side.glob("*_display.csv") if side.is_dir() else []:
+        d = pd.read_csv(f)
+        report["display_switches_asked"] = d.to_dict(orient="records")
+        switches = (d["mono_ns"] / 1e9).tolist()
+    report["head_cameras"] = head_cameras(session, switches)
     report["body"] = body(session)
     report["cpu_per_thread_pct"] = cpu(run / "top.txt")
     if (run / "episode").is_dir():
@@ -288,6 +351,7 @@ def markdown(rep: dict) -> str:
             lines.append(f"| {n} | {c['rows']} | {c['hz']} | {c['stops_over_60ms']} / {c['stops_over_250ms']} | {c['longest_interval_ms']} | "
                          f"{c['time_stopped_s']} | {c['rows_under_5ms']} | {c['on_20ms_grid']} | `{c['hist_0_5_10_17_24_31_40_60']}` |")
     for k in ("joint_stops_over_60ms", "head_stops_matching_a_slow_frame", "seal_clock_fit_hmd", "manifest", "injected_stalls",
+              "holds_and_tracking", "display_switches_asked",
               "truth", "head_cameras", "body", "cpu_per_thread_pct", "logcat"):
         if rep.get(k) not in (None, {}, []):
             lines += ["", f"**{k}**", "```json", json.dumps(rep[k], indent=1)[:4000], "```"]

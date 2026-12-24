@@ -52,6 +52,9 @@ namespace RealityLog.OVR
 
         /// <summary>The sampling grid: 50 Hz, the rate every pose stream has delivered.</summary>
         public const double GridSeconds = 0.020;
+        // The take's grid: GridSeconds, unless a development headset's bench asked for another
+        // (BenchSettings.PoseGridSeconds, OQC#142's higher-rate benchmark). Fixed at StartLogging.
+        private double grid = GridSeconds;
         /// <summary>The oldest slot written: inside the runtime's 240-280 ms of pose history.</summary>
         public const double HistorySeconds = 0.240;
         // A slot is asked once it has passed by this much (a time the runtime has, not a prediction).
@@ -94,7 +97,7 @@ namespace RealityLog.OVR
         public string StatsJson()
         {
             var inv = CultureInfo.InvariantCulture;
-            var read = "{\"pose_mode\":\"at_time_grid\",\"grid_ms\":" + (GridSeconds * 1000).ToString("R", inv)
+            var read = "{\"pose_mode\":\"at_time_grid\",\"grid_ms\":" + Math.Round(grid * 1000, 4).ToString("R", inv)
                 + ",\"sampler\":{\"slots_written\":" + slotsWritten
                 + ",\"slots_past_history\":" + slotsPastHistory
                 + ",\"slots_without_pose\":" + slotsWithoutPose
@@ -136,7 +139,9 @@ namespace RealityLog.OVR
                 // The first slot is the one just passed, so pose coverage begins before the cameras
                 // start (RecordingManager starts them after the loggers): the seal refuses a camera
                 // frame more than 250 ms outside the head-pose coverage.
-                var first = Math.Floor((baseOvrTimeSec - SettleSeconds) / GridSeconds) * GridSeconds;
+                var asked = BenchSettings.PoseGridSeconds;
+                grid = asked >= 0.001 && asked <= GridSeconds ? asked : GridSeconds;
+                var first = Math.Floor((baseOvrTimeSec - SettleSeconds) / grid) * grid;
                 sampling = true;
                 sampler = new Thread(() => SamplingLoop(first))
                 {
@@ -146,7 +151,7 @@ namespace RealityLog.OVR
                 };
                 sampler.Start();
 
-                Debug.Log($"[{Constants.LOG_TAG}] {fileName} - sampling thread on the {GridSeconds * 1000:F0} ms OVR grid from {first:F3}s; base OVR={baseOvrTimeSec:F3}s, Unix={baseUnixTimeMs}ms");
+                Debug.Log($"[{Constants.LOG_TAG}] {fileName} - sampling thread on the {grid * 1000:F2} ms OVR grid from {first:F4}s; base OVR={baseOvrTimeSec:F3}s, Unix={baseUnixTimeMs}ms");
             }
             catch (Exception ex)
             {
@@ -234,7 +239,7 @@ namespace RealityLog.OVR
                     {
                         Sample(w, next, now);
                     }
-                    next += GridSeconds;
+                    next += grid;
                 }
             }
             catch (Exception ex)

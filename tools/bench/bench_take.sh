@@ -39,6 +39,7 @@ if [[ -n "$probe" ]]; then
 else
     a shell rm -f "$files/bench_probe.json"
 fi
+sleep 3  # BenchProbe reads the file every 2 s while idle: the pose grid is set before the start
 {
     a shell getprop ro.build.fingerprint
     a shell getprop ro.vros.build.version
@@ -52,16 +53,22 @@ pid="$(a shell pidof $pkg | tr -d '\r')"
 a shell "top -H -b -d 5 -n $((secs / 5 + 4)) -p $pid" > "$out/top.txt" 2>/dev/null &
 top_job=$!
 
-if ! api -X POST localhost:$port/api/start-recording -H 'Content-Type: application/json' -d '{}' > "$out/start.json"; then
-    curl -sS -X POST localhost:$port/api/start-recording -d '{}' > "$out/start_refused.json" || true
+# One start request only: its answer is kept whatever it says (a second POST would start a take).
+code="$(curl -sS -m 60 -o "$out/start.json" -w '%{http_code}' -X POST localhost:$port/api/start-recording \
+    -H 'Content-Type: application/json' -d '{}' || echo 000)"
+if [[ "$code" != 200 ]]; then
+    mv "$out/start.json" "$out/start_refused.json" 2>/dev/null || true
     kill "$top_job" 2>/dev/null || true
-    echo "start refused:" >&2; cat "$out/start_refused.json" >&2; exit 1
+    echo "start refused (HTTP $code):" >&2; cat "$out/start_refused.json" >&2 2>/dev/null; exit 1
 fi
 session="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["file"])' "$out/start.json")"
 episode="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])).get("rig") or {}; print(r.get("episode_id") or "")' "$out/start.json")"
 echo "recording $session (rig episode ${episode:-none}) for $secs s"
 sleep "$secs"
-api -X POST localhost:$port/api/stop-recording -H 'Content-Type: application/json' -d '{}' > "$out/stop.json"
+# Wi-Fi adb can drop the forward during a take; a take the wearer stopped from the menu answers not_recording.
+a forward tcp:$port tcp:8080 >/dev/null
+curl -sS -m 60 -X POST localhost:$port/api/stop-recording -H 'Content-Type: application/json' -d '{}' > "$out/stop.json" || true
+grep -q not_recording "$out/stop.json" && echo "the take was already stopped on the headset"
 wait "$top_job" 2>/dev/null || true
 
 # The seal runs after the stop; wait for it to settle (up to 15 min), never longer.
