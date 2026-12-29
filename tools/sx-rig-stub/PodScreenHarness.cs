@@ -208,7 +208,7 @@ static class PodScreenHarness
         Expect(silent.Blocker.Headline == "Another app holds the left gripper sensor" && silent.Blocker.Action.Contains("choose OpenQuestCapture"), "silent encoder blocks with its fix: " + silent.Blocker.Headline);
         var oom = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "}",
             new StartRefusal("rig_start_failed", "the rig did not arm: right camera: streaming: Out of memory (os error 12)", T0));
-        Expect(oom.Devices[1].Pill == "Failed" && oom.Devices[1].Hint == "Record again. If it happens twice in a row, restart the app and call a technician." && !oom.Devices[1].Value.Contains("os error"), "OOM camera: record again (camera_memory), no os error shown");
+        Expect(oom.Devices[1].Pill == "Failed" && oom.Devices[1].Hint == "Restart the app, then press Check. If it happens again, call a technician." && !oom.Devices[1].Value.Contains("os error"), "OOM camera: restart the app (camera_memory), no os error shown");
         Expect(oom.Devices[0].Pill == "Ready", "the other camera stays ready");
         Expect(PodScreenBoard.FailureFor(new[] { "x; right_camera: streaming: Out of memory (os error 12); y" }, "right", "camera") == "right_camera: streaming: Out of memory (os error 12)", "a receipt's clause by stream key");
 
@@ -294,8 +294,8 @@ static class PodScreenHarness
             "last episode failed without a notice (an older library): the unknown code, never its words: " + afterOom.Blocker.Headline);
         var withNotice = Screen(Pod + "," + Attributed + ",\"roles\":" + ReadyRoles + ",\"factory\":{" + Heard + "," + Task + "},\"attempts\":["
             + "{\"id\":\"20261020_120000\",\"stage\":\"failed\",\"outcome\":\"failed\",\"detail\":\"right_camera: streaming: Out of memory (os error 12)\",\"notice\":{\"code\":\"usb_bandwidth\",\"args\":{}}}]");
-        Expect(withNotice.Blocker.Headline == "Too many cameras on one hub" && withNotice.Blocker.Who == "Technician", "last episode failed -> its notice: " + withNotice.Blocker.Headline);
-        Expect(withNotice.Episodes[0].Fix == "Put both wrist cameras on one powered hub, then press Check.", "the episode row carries the fix");
+        Expect(withNotice.Blocker.Headline == "The USB connection ran out of bandwidth" && withNotice.Blocker.Who == "Technician", "last episode failed -> its notice: " + withNotice.Blocker.Headline);
+        Expect(withNotice.Episodes[0].Fix == "Disconnect any extra USB devices, then press Check. If it fails again, call a technician.", "the episode row carries the fix");
 
         // A dead gripper sensor never blocks a start (sx#4998): libsx_rig records that side on
         // (jaw.right.source == wrist_tags) and its grip is solved from the wrist tags after the
