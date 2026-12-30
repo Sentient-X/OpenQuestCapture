@@ -8,6 +8,14 @@ using Newtonsoft.Json.Linq;
 
 namespace RealityLog.Rig
 {
+    // The post-USB refresh still runs. Fall back to regular polling after one
+    // missed result, allowing some jitter around the 500 ms poll interval.
+    internal static class StatusPollExperiment
+    {
+        internal static bool Skip(bool enabled, bool recording, double now, double lastUsbStatus) =>
+            enabled && recording && now >= lastUsbStatus && now - lastUsbStatus < 0.75;
+    }
+
     /// <summary>
     /// Builds and parses status off the capture thread. Only the newest pending request is
     /// retained. Raw JSON and its read-only tree publish together; readers must not mutate

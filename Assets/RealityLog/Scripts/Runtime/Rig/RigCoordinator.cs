@@ -172,7 +172,13 @@ namespace RealityLog.Rig
         // (a start refused before the rig armed) has no receipt and must not get this one.
         private string? episodeReceiptSession;
         private volatile RigRefusal? lastRefusal;
-        private readonly RigStatusSnapshot parsedStatus = new();
+        private readonly RigStatusSnapshot parsedStatus = new(json =>
+        {
+            using var trace = RigTrace.Enter("OQC.Rig.StatusParseWorker");
+            return JToken.Parse(json) as JObject;
+        });
+        private bool reduceStatusPolls;
+        private double lastUsbStatus = double.NegativeInfinity;
         // sx_rig_status may wait up to 50 ms, so it is polled off the main thread.
         private volatile RigNativeStatusSnapshot nativeStatus = RigNativeStatusSnapshot.Empty;
         private readonly object nativeStatusGate = new();
@@ -305,6 +311,9 @@ namespace RealityLog.Rig
             SxRig.MarkMainThread();
             SxRig.CalledOnMainThread += ReportNativeCallOnMainThread;
             dataPath = Application.persistentDataPath;
+            reduceStatusPolls = DevOffline && File.Exists(Path.Combine(dataPath, "oqc_reduce_status.flag"));
+            if (DevOffline)
+                Debug.Log($"[{Constants.LOG_TAG}] Reduce status polls during recording = {reduceStatusPolls}");
             appVersion = Application.version;
             questAppBuild = RigOpenConfig.QuestAppBuild(Application.identifier,
                 Resources.Load<TextAsset>("oqc_build")?.text, Resources.Load<TextAsset>("sx_rig_build")?.text);
@@ -1146,7 +1155,7 @@ namespace RealityLog.Rig
             // The worker enumerates, attaches and detaches; this thread only asks for a cycle.
             usbRefresh?.Request();
             ReportMainThreadTime("usb request", began);
-            RefreshStatus();
+            RefreshStatus(periodic: true);
         }
 
         private void StartUsbRefresh(AndroidJavaObject usbBridgeObject)
@@ -1199,7 +1208,7 @@ namespace RealityLog.Rig
                 usbRefreshError = null;
                 awaitingPermission = snapshot.awaitingPermission ?? Array.Empty<string>();
                 expected = Expected;
-                RefreshStatus();
+                RefreshStatus(usbResult: true);
             }
             catch (Exception ex)
             {
@@ -1624,9 +1633,8 @@ namespace RealityLog.Rig
             parsedStatus.Invalidate();
         }
 
-        private void RefreshStatus()
+        private void RefreshStatus(bool periodic = false, bool usbResult = false)
         {
-            using var trace = RigTrace.Enter("OQC.Rig.StatusSnapshot");
             var began = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!Expected && !opened && lastRefusal == null && startupErrors.Count == 0)
             {
@@ -1642,6 +1650,14 @@ namespace RealityLog.Rig
             try { episodeIsActive = episodeActive; }
             finally { System.Threading.Monitor.Exit(episodeLock); }
 
+            if (periodic && reduceStatusPolls &&
+                StatusPollExperiment.Skip(reduceStatusPolls, episodeIsActive, Time.realtimeSinceStartupAsDouble, lastUsbStatus))
+            {
+                using var skipped = RigTrace.Enter("OQC.Rig.StatusPollSkipped");
+                return;
+            }
+
+            using var trace = RigTrace.Enter("OQC.Rig.StatusSnapshot");
             var usbSnapshot = snapshot;
             var json = new StringBuilder(512);
             json.Append("{\"expected\":").Append(Expected ? "true" : "false")
@@ -1727,6 +1743,8 @@ namespace RealityLog.Rig
                     .Append('}');
                 return result.ToString();
             });
+            if (usbResult && reduceStatusPolls)
+                lastUsbStatus = episodeIsActive ? Time.realtimeSinceStartupAsDouble : double.NegativeInfinity;
             ReportMainThreadTime("status snapshot", began);
         }
 

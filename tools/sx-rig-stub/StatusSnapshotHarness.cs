@@ -18,6 +18,13 @@ internal static class StatusSnapshotHarness
 
     private static void Main()
     {
+        Require(!StatusPollExperiment.Skip(false, true, 1, 0.5), "baseline retains both refreshes");
+        Require(!StatusPollExperiment.Skip(true, false, 1, 0.5), "idle status remains live");
+        Require(!StatusPollExperiment.Skip(true, true, 1, double.NegativeInfinity), "first poll retained");
+        Require(StatusPollExperiment.Skip(true, true, 1, 0.5), "recent USB result suppresses redundant poll");
+        Require(!StatusPollExperiment.Skip(true, true, 1.25, 0.5), "missing USB result restores polling");
+        Require(!StatusPollExperiment.Skip(true, true, 0, 0.5), "clock rollback restores polling");
+
         var caller = Thread.CurrentThread.ManagedThreadId;
         var entered = new ManualResetEventSlim();
         var release = new ManualResetEventSlim();
