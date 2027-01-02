@@ -261,7 +261,7 @@ namespace RealityLog.UI
             var companion = PhoneCompanion.Instance;
             state.PhonePhase = companion?.Phase ?? CompanionPhase.Unavailable;
             state.Phone = CompanionCard.Describe(state.PhonePhase, companion?.PhoneName ?? "", companion?.OperatorName ?? "",
-                companion?.PodLabel ?? "", companion?.Error ?? "");
+                companion?.PodLabel ?? "", companion?.Error ?? "", companion?.ScanSeconds ?? 0f);
             return state;
         }
 

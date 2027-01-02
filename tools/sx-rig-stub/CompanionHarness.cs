@@ -191,6 +191,11 @@ static class CompanionHarness
         Expect(none.Line == "Not paired" && none.PairPill == "Pair phone" && none.PairPrimary && !none.ShowForget && none.Headline == "", "not paired: Pair phone, primary");
         var scan = CompanionCard.Describe(CompanionPhase.Scanning, "", "", "Bench pod 1", "");
         Expect(scan.Headline == "Look at the QR on your phone" && scan.PairPill == "Cancel", "scanning: the instruction and Cancel");
+        var early = CompanionCard.Describe(CompanionPhase.Scanning, "", "", "", "", 14.9f);
+        var help = CompanionCard.Describe(CompanionPhase.Scanning, "", "", "", "", 15f);
+        Expect(early.Action == scan.Action && help.Action.Contains("Brighten") && help.PairPill == "Cancel", "guide after 15s without stopping the scan");
+        var lost = CompanionCard.Describe(CompanionPhase.Failed, "", "", "", "Camera disconnected");
+        Expect(lost.Headline.Contains("Camera disconnected") && lost.PairPill == "Pair phone", "lost camera offers a fresh attempt");
         var confirm = CompanionCard.Describe(CompanionPhase.Confirming, "", "", "Bench pod 1", "");
         Expect(confirm.Action.Contains("Bench pod 1"), "confirming names the pod: " + confirm.Action);
         var connected = CompanionCard.Describe(CompanionPhase.Connected, "Pixel 8", "Asha", "", "");

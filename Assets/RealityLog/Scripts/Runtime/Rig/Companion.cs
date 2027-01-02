@@ -509,7 +509,7 @@ namespace RealityLog.Rig
         /// <paramref name="phoneName"/> and <paramref name="operatorName"/> name the paired phone
         /// ("" when none is paired); <paramref name="error"/> is the last failure's words.
         /// </summary>
-        public static CompanionCardLines Describe(CompanionPhase phase, string phoneName, string operatorName, string podName, string error)
+        public static CompanionCardLines Describe(CompanionPhase phase, string phoneName, string operatorName, string podName, string error, float scanSeconds = 0f)
         {
             var paired = phoneName.Length > 0 || operatorName.Length > 0;
             var who = paired ? "Paired with " + Named(phoneName, operatorName) : "Not paired";
@@ -519,7 +519,10 @@ namespace RealityLog.Rig
                     return new CompanionCardLines("Not available in this build", PodTone.Neutral, "", "", PodTone.Neutral, "", false, false);
                 case CompanionPhase.Scanning:
                     return new CompanionCardLines(who, PodTone.Neutral, ScanHeadline,
-                        "Open Pair headset in the sx app and hold the phone in front of the headset", PodTone.Warning, "Cancel", false, false);
+                        scanSeconds >= 15f
+                            ? "Brighten the phone screen and hold the whole QR in view. Cancel to retry."
+                            : "Open Pair headset in the sx app and hold the phone in front of the headset",
+                        PodTone.Warning, "Cancel", false, false);
                 case CompanionPhase.Connecting:
                     return new CompanionCardLines(who, PodTone.Neutral, "Connecting to the phone...",
                         "Keep the phone near the headset with its Pair screen open", PodTone.Warning, "Cancel", false, false);

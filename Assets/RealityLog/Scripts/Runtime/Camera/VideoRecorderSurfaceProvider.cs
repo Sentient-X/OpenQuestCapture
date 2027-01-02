@@ -296,6 +296,10 @@ namespace RealityLog.Camera
             return null;
         }
 
+        private float nextQrSessionCheck;
+        private float retryQrAt;
+        private int qrReadFailures;
+
         /// <summary>
         /// Pod setup's Scan QR: decode QR codes from this camera's frames while not recording.
         /// False when there is no recorder (the camera never opened).
@@ -306,6 +310,9 @@ namespace RealityLog.Camera
             try
             {
                 recorder!.CallVoid("startQrScan", V);
+                nextQrSessionCheck = Time.unscaledTime + 0.25f;
+                retryQrAt = 0;
+                qrReadFailures = 0;
                 return true;
             }
             catch (Exception ex)
@@ -327,17 +334,32 @@ namespace RealityLog.Camera
             }
         }
 
-        /// <summary>The first QR text decoded since <see cref="StartQrScan"/>, or null.</summary>
-        public string? QrResult()
+        /// <summary>Both fields are null while the camera is still looking. Never log the QR contents.</summary>
+        public (string? Text, string? Failure) PollQrScan()
         {
+            if (currentInstance == null || recorder == null) return (null, "Camera disconnected");
+            var now = Time.unscaledTime;
+            if (now < retryQrAt) return (null, null);
             try
             {
-                var text = recorder?.CallString("getQrResult", S);
-                return string.IsNullOrEmpty(text) ? null : text;
+                // IsSessionOpen crosses JNI. Check at 4 Hz, not at the headset frame rate.
+                if (now >= nextQrSessionCheck)
+                {
+                    if (cameraSessionManager == null || !cameraSessionManager.IsSessionOpen)
+                        return (null, "Camera session closed");
+                    nextQrSessionCheck = now + 0.25f;
+                }
+                var text = recorder.CallString("getQrResult", S);
+                qrReadFailures = 0;
+                return (string.IsNullOrEmpty(text) ? null : text, null);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return null;
+                // Retry the read only. The recorder owns the shared camera session.
+                retryQrAt = now + 0.25f;
+                if (++qrReadFailures == 1)
+                    Debug.LogWarning($"[{Constants.LOG_TAG}] QR camera read failed ({ex.GetType().Name})");
+                return (null, qrReadFailures >= 3 ? "Camera QR reader failed" : null);
             }
         }
 

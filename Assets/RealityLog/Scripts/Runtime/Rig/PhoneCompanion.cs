@@ -34,6 +34,7 @@ namespace RealityLog.Rig
 
         /// <summary>True while the passthrough camera looks for the phone's QR.</summary>
         public bool Scanning => scanning;
+        public float ScanSeconds => scanning ? Time.unscaledTime - scanStarted : 0f;
 
         /// <summary>Where the link stands, as the Pod card shows it.</summary>
         public CompanionPhase Phase { get; private set; } = CompanionPhase.Unavailable;
@@ -166,6 +167,8 @@ namespace RealityLog.Rig
                 Refuse("stop the recording first");
                 return;
             }
+            // Permission callbacks may arrive after the user started another operation.
+            if (scanning || link == null || PodSetupController.Instance is { Busy: true }) return;
             scanCamera = PodSetupController.PassthroughQrCamera();
             if (scanCamera == null || !scanCamera.StartQrScan())
             {
@@ -184,7 +187,7 @@ namespace RealityLog.Rig
         {
             if (!scanning) return;
             scanning = false;
-            scanCamera?.StopQrScan();
+            if (scanCamera != null) scanCamera.StopQrScan();
             scanCamera = null;
             if (local == CompanionPhase.Scanning) local = null;
         }
@@ -195,6 +198,7 @@ namespace RealityLog.Rig
         {
             if (link == null)
             {
+                StopScan();
                 Phase = CompanionPhase.Unavailable;
                 return;
             }
@@ -218,14 +222,33 @@ namespace RealityLog.Rig
 
         private void PollScan()
         {
-            if (!scanning || scanCamera == null) return;
+            if (!scanning) return;
             if (FindFirstObjectByType<RecordingManager>() is { IsRecording: true })
             {
                 StopScan();
                 Refuse("a recording started");
                 return;
             }
-            if (scanCamera.QrResult() is string text)
+            if (scanCamera == null)
+            {
+                StopScan();
+                Refuse("camera disconnected");
+                return;
+            }
+            if (ScanSeconds >= ScanTimeoutSeconds)
+            {
+                StopScan();
+                Refuse("no phone QR seen in 60 s");
+                return;
+            }
+            var (text, failure) = scanCamera.PollQrScan();
+            if (failure != null)
+            {
+                StopScan();
+                Refuse(failure);
+                return;
+            }
+            if (text != null)
             {
                 StopScan();
                 if (!CompanionCard.IsOffer(text))
@@ -240,11 +263,6 @@ namespace RealityLog.Rig
                 tracker.PairStarted();
                 // A refused code (expired, malformed) arrives as an error, then the tracker shows it.
                 if (!Safe(() => link!.Pair(text, PodId(), PodName(), HeadsetId()), false)) tracker.OnState("idle", link!.Paired);
-            }
-            else if (Time.unscaledTime - scanStarted > ScanTimeoutSeconds)
-            {
-                StopScan();
-                Refuse("no phone QR seen in 60 s");
             }
         }
 
@@ -403,7 +421,7 @@ namespace RealityLog.Rig
             {
                 var scan = Permission.HasUserAuthorizedPermission(ScanPermission);
                 var connect = Permission.HasUserAuthorizedPermission(ConnectPermission);
-                if (scan && connect)
+                if (asking && scan && connect)
                 {
                     asking = false;
                     if (local == CompanionPhase.PermissionDenied) local = null;
