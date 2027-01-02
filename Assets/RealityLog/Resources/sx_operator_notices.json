@@ -186,18 +186,34 @@
       "support_code": 3114,
       "who": "technician",
       "cause": "device",
-      "headline": "Too many cameras on one hub",
-      "still_fine": "The devices themselves are fine.",
-      "action": "Put both wrist cameras on one powered hub, then press Check.",
+      "headline": "The USB connection ran out of bandwidth",
+      "still_fine": "The camera needs more bandwidth to start.",
+      "action": "Disconnect any extra USB devices, then press Check. If it fails again, call a technician.",
       "button": "check"
     },
     "camera_memory": {
       "support_code": 3116,
       "who": "collector",
       "cause": "device",
-      "headline": "Last recording stopped: the headset ran out of memory for the {side} wrist camera",
+      "headline": "The headset ran out of memory for the {side} wrist camera",
       "still_fine": "Your earlier recordings are safe.",
-      "action": "Record again. If it happens twice in a row, restart the app and call a technician."
+      "action": "Restart the app, then press Check. If it happens again, call a technician."
+    },
+    "device_memory": {
+      "support_code": 3117,
+      "who": "collector",
+      "cause": "device",
+      "headline": "The headset ran out of memory",
+      "still_fine": "Your earlier recordings are safe.",
+      "action": "Restart the app, then press Check. If it happens again, call a technician."
+    },
+    "storage_failure": {
+      "support_code": 3118,
+      "who": "collector",
+      "cause": "device",
+      "headline": "The headset had a storage problem",
+      "still_fine": "The latest recording may be incomplete.",
+      "action": "Keep the headset on Wi-Fi so uploads can finish. Ask a technician to check storage before recording again."
     },
     "recording_interrupted": {
       "support_code": 3115,
