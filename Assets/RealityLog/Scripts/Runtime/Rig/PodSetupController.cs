@@ -100,7 +100,7 @@ namespace RealityLog.Rig
         public void CancelScan()
         {
             if (!scanning) return;
-            scanCamera?.StopQrScan();
+            if (scanCamera != null) scanCamera.StopQrScan();
             scanning = false;
             Status = "Scan cancelled.";
         }
@@ -217,9 +217,20 @@ namespace RealityLog.Rig
         {
             while (mainThread.TryDequeue(out var action)) action();
 
+            if (scanning && scanCamera == null)
+            {
+                scanning = false;
+                Fail("Camera disconnected. Try scanning again.");
+            }
             if (scanning && scanCamera != null)
             {
-                if (scanCamera.QrResult() is string text)
+                var (text, failure) = scanCamera.PollQrScan();
+                if (failure != null)
+                {
+                    CancelScan();
+                    Fail(failure + ". Try scanning again.");
+                }
+                else if (text != null)
                 {
                     scanCamera.StopQrScan();
                     scanning = false;
